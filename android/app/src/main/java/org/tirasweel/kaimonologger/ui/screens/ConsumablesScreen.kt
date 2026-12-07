@@ -60,6 +60,7 @@ fun ConsumablesScreen(
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onSelectStatusFilter: (String?) -> Unit,
+    onOpenDetail: (Int) -> Unit,
     onCreateItem: (
         name: String,
         category: String,
@@ -186,6 +187,7 @@ fun ConsumablesScreen(
                     items(filteredItems, key = { it.id }) { item ->
                         ConsumableCard(
                             item = item,
+                            onOpenDetail = { onOpenDetail(item.id) },
                             onAddToShopping = { onAddToShopping(item) },
                             onEditStock = { stockEditTarget = item },
                             onRecordPurchase = { purchaseTarget = item },
@@ -248,6 +250,7 @@ fun ConsumablesScreen(
 @Composable
 private fun ConsumableCard(
     item: ItemDto,
+    onOpenDetail: () -> Unit,
     onAddToShopping: () -> Unit,
     onEditStock: () -> Unit,
     onRecordPurchase: () -> Unit,
@@ -267,7 +270,10 @@ private fun ConsumableCard(
         ConsumableStatus.Archived -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onOpenDetail,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -341,6 +347,7 @@ private fun ConsumableCard(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                TextButton(onClick = onOpenDetail) { Text("詳細") }
                 TextButton(onClick = onAddToShopping) { Text("買い物へ") }
                 TextButton(onClick = onEditStock) { Text("残量更新") }
                 TextButton(onClick = onRecordPurchase) { Text("購入記録") }

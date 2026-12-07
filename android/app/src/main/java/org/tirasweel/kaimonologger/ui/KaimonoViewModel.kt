@@ -17,9 +17,13 @@ import org.tirasweel.kaimonologger.data.KaimonoRepository
 import org.tirasweel.kaimonologger.data.LocalCacheStore
 import org.tirasweel.kaimonologger.data.ServerConfig
 import org.tirasweel.kaimonologger.data.SettingsStore
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogCreateRequest
+import org.tirasweel.kaimonologger.data.model.FinishUsingRequest
 import org.tirasweel.kaimonologger.data.model.ItemCreateRequest
+import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ItemStockUpdateRequest
+import org.tirasweel.kaimonologger.data.model.ItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseCreateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
@@ -27,6 +31,7 @@ import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
+import org.tirasweel.kaimonologger.data.model.StartUsingRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import java.io.File
 
@@ -44,6 +49,10 @@ data class KaimonoUiState(
     val showCheckedShopping: Boolean = true,
     val items: List<ItemDto> = emptyList(),
     val selectedStatusFilter: String? = null,
+    val selectedItemDetail: ItemDetailDto? = null,
+    val isLoadingDetail: Boolean = false,
+    val detailErrorMessage: String? = null,
+    val detailIsFromCache: Boolean = false,
     val purchases: List<PurchaseDto> = emptyList(),
     val selectedStoreFilter: String? = null,
     val stores: List<StoreDto> = emptyList(),
@@ -260,8 +269,125 @@ class KaimonoViewModel(
     }
 
     fun deleteItem(itemId: Int) {
-        runMutation("消耗品を削除しました") { config ->
+        if (_uiState.value.selectedItemDetail?.item?.id == itemId) {
+            _uiState.update { it.copy(selectedItemDetail = null, detailErrorMessage = null) }
+        }
+        runMutation("消耗品を削除しました", refreshDetail = false) { config ->
             repository.deleteItem(config, itemId)
+        }
+    }
+
+    fun loadItemDetail(itemId: Int) {
+        val config = currentConfig()
+        if (!config.isConfigured) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoadingDetail = true,
+                    detailErrorMessage = null,
+                    selectedItemDetail = if (it.selectedItemDetail?.item?.id == itemId) {
+                        it.selectedItemDetail
+                    } else {
+                        null
+                    },
+                )
+            }
+            val result = repository.fetchItemDetail(config, itemId)
+            _uiState.update {
+                it.copy(
+                    isLoadingDetail = false,
+                    selectedItemDetail = result.data,
+                    detailIsFromCache = result.isFromCache,
+                    detailErrorMessage = result.errorMessage,
+                )
+            }
+        }
+    }
+
+    fun updateItem(
+        itemId: Int,
+        name: String,
+        category: String,
+        status: String,
+        remainingNote: String,
+        estimatedRunoutDate: String?,
+        typicalCycleDays: Int?,
+        defaultStoreName: String?,
+        memo: String,
+    ) {
+        runMutation("消耗品情報を更新しました", detailItemId = itemId) { config ->
+            repository.updateItem(
+                config,
+                itemId,
+                ItemUpdateRequest(
+                    name = name.trim(),
+                    category = category.trim(),
+                    status = status,
+                    remainingNote = remainingNote.trim(),
+                    estimatedRunoutDate = estimatedRunoutDate?.trim()?.takeIf { it.isNotEmpty() },
+                    typicalCycleDays = typicalCycleDays,
+                    defaultStoreName = defaultStoreName?.trim()?.takeIf { it.isNotEmpty() },
+                    memo = memo.trim(),
+                ),
+            )
+        }
+    }
+
+    fun startUsingItem(itemId: Int, startedAt: String, note: String) {
+        runMutation("使い始めを記録しました", detailItemId = itemId) { config ->
+            repository.startUsingItem(
+                config,
+                itemId,
+                StartUsingRequest(
+                    startedAt = startedAt.trim().takeIf { it.isNotEmpty() },
+                    note = note.trim(),
+                    updateItemStatus = true,
+                ),
+            )
+        }
+    }
+
+    fun finishUsingItem(
+        itemId: Int,
+        finishedAt: String,
+        note: String,
+        statusAfter: String,
+    ) {
+        runMutation("使い切りを記録しました", detailItemId = itemId) { config ->
+            repository.finishUsingItem(
+                config,
+                itemId,
+                FinishUsingRequest(
+                    finishedAt = finishedAt.trim().takeIf { it.isNotEmpty() },
+                    note = note.trim(),
+                    statusAfter = statusAfter,
+                ),
+            )
+        }
+    }
+
+    fun createConsumptionLog(
+        itemId: Int,
+        startedAt: String?,
+        finishedAt: String?,
+        note: String,
+    ) {
+        runMutation("使用履歴を追加しました", detailItemId = itemId) { config ->
+            repository.createConsumptionLog(
+                config,
+                itemId,
+                ConsumptionLogCreateRequest(
+                    startedAt = startedAt?.trim()?.takeIf { it.isNotEmpty() },
+                    finishedAt = finishedAt?.trim()?.takeIf { it.isNotEmpty() },
+                    note = note.trim(),
+                ),
+            )
+        }
+    }
+
+    fun deleteConsumptionLog(itemId: Int, logId: Int) {
+        runMutation("使用履歴を削除しました", detailItemId = itemId) { config ->
+            repository.deleteConsumptionLog(config, logId)
         }
     }
 
@@ -311,6 +437,8 @@ class KaimonoViewModel(
 
     private fun runMutation(
         successMessage: String?,
+        detailItemId: Int? = null,
+        refreshDetail: Boolean = true,
         action: suspend (ServerConfig) -> Unit,
     ) {
         val config = currentConfig()
@@ -326,6 +454,10 @@ class KaimonoViewModel(
                     _uiState.update { it.copy(snackbarMessage = successMessage) }
                 }
                 refreshAll()
+                val targetDetailId = detailItemId ?: _uiState.value.selectedItemDetail?.item?.id
+                if (refreshDetail && targetDetailId != null) {
+                    loadItemDetail(targetDetailId)
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

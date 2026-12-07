@@ -3,6 +3,7 @@ package org.tirasweel.kaimonologger.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
@@ -31,14 +32,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import org.tirasweel.kaimonologger.ui.screens.ConsumableDetailScreen
 import org.tirasweel.kaimonologger.ui.screens.ConsumablesScreen
 import org.tirasweel.kaimonologger.ui.screens.HistoryScreen
 import org.tirasweel.kaimonologger.ui.screens.SettingsScreen
 import org.tirasweel.kaimonologger.ui.screens.ShoppingScreen
+
+private const val DETAIL_ROUTE = "consumables/{itemId}"
 
 enum class AppDestination(
     val route: String,
@@ -68,9 +74,15 @@ fun KaimonoApp() {
     val snackbarHostState = remember { SnackbarHostState() }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val isDetailRoute = currentDestination?.route == DETAIL_ROUTE
+    val activeDetailItemId = if (isDetailRoute) {
+        navBackStackEntry?.arguments?.getInt("itemId")
+    } else {
+        null
+    }
     val activeTab = AppDestination.entries.find { dest ->
         currentDestination?.hierarchy?.any { it.route == dest.route } == true
-    } ?: AppDestination.Shopping
+    } ?: if (isDetailRoute) AppDestination.Consumables else AppDestination.Shopping
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage ?: return@LaunchedEffect
@@ -92,14 +104,40 @@ fun KaimonoApp() {
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(text = activeTab.label) },
+                title = {
+                    val titleText = if (isDetailRoute) {
+                        uiState.selectedItemDetail
+                            ?.takeIf { it.item.id == activeDetailItemId }
+                            ?.item
+                            ?.name ?: "消耗品詳細"
+                    } else {
+                        activeTab.label
+                    }
+                    Text(text = titleText)
+                },
+                navigationIcon = {
+                    if (isDetailRoute) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "戻る",
+                            )
+                        }
+                    }
+                },
                 actions = {
                     if (uiState.isConfigured && activeTab != AppDestination.Settings) {
+                        val busy = uiState.isLoading || uiState.isLoadingDetail
                         IconButton(
-                            onClick = { viewModel.refreshAll() },
-                            enabled = !uiState.isLoading,
+                            onClick = {
+                                viewModel.refreshAll()
+                                if (activeDetailItemId != null) {
+                                    viewModel.loadItemDetail(activeDetailItemId)
+                                }
+                            },
+                            enabled = !busy,
                         ) {
-                            if (uiState.isLoading) {
+                            if (busy) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp,
@@ -113,22 +151,24 @@ fun KaimonoApp() {
             )
         },
         bottomBar = {
-            NavigationBar {
-                AppDestination.entries.forEach { destination ->
-                    val selected = currentDestination?.hierarchy?.any {
-                        it.route == destination.route
-                    } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { navigateToTab(destination) },
-                        icon = {
-                            Icon(
-                                imageVector = destination.icon(),
-                                contentDescription = destination.label,
-                            )
-                        },
-                        label = { Text(text = destination.label) },
-                    )
+            if (!isDetailRoute) {
+                NavigationBar {
+                    AppDestination.entries.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route == destination.route
+                        } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navigateToTab(destination) },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.icon(),
+                                    contentDescription = destination.label,
+                                )
+                            },
+                            label = { Text(text = destination.label) },
+                        )
+                    }
                 }
             }
         },
@@ -168,11 +208,42 @@ fun KaimonoApp() {
                     onOpenSettings = { navigateToTab(AppDestination.Settings) },
                     onRetry = { viewModel.refreshAll() },
                     onSelectStatusFilter = viewModel::setStatusFilter,
+                    onOpenDetail = { itemId ->
+                        navController.navigate("consumables/$itemId")
+                    },
                     onCreateItem = viewModel::createItem,
                     onUpdateStock = viewModel::updateItemStock,
                     onAddToShopping = viewModel::addConsumableToShopping,
                     onRecordPurchase = viewModel::recordPurchase,
                     onDeleteItem = viewModel::deleteItem,
+                )
+            }
+            composable(
+                route = DETAIL_ROUTE,
+                arguments = listOf(navArgument("itemId") { type = NavType.IntType }),
+            ) { backStackEntry ->
+                val itemId = backStackEntry.arguments?.getInt("itemId") ?: return@composable
+                ConsumableDetailScreen(
+                    itemId = itemId,
+                    detail = uiState.selectedItemDetail?.takeIf { it.item.id == itemId },
+                    isLoading = uiState.isLoadingDetail,
+                    isFromCache = uiState.detailIsFromCache,
+                    errorMessage = uiState.detailErrorMessage,
+                    allConsumables = uiState.items,
+                    stores = uiState.stores,
+                    onLoadDetail = viewModel::loadItemDetail,
+                    onEditItem = viewModel::updateItem,
+                    onStartUsing = viewModel::startUsingItem,
+                    onFinishUsing = viewModel::finishUsingItem,
+                    onCreateConsumptionLog = viewModel::createConsumptionLog,
+                    onDeleteConsumptionLog = viewModel::deleteConsumptionLog,
+                    onRecordPurchase = viewModel::recordPurchase,
+                    onDeletePurchase = viewModel::deletePurchase,
+                    onAddToShopping = viewModel::addConsumableToShopping,
+                    onDeleteItem = { deletedId ->
+                        viewModel.deleteItem(deletedId)
+                        navController.popBackStack()
+                    },
                 )
             }
             composable(AppDestination.History.route) {
