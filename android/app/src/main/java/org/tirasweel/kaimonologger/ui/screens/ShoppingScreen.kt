@@ -52,6 +52,7 @@ import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
+import org.tirasweel.kaimonologger.ui.components.ConsumableSearchPicker
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
@@ -300,35 +301,19 @@ private fun AddShoppingItemDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (consumables.isNotEmpty()) {
-                    Text(
-                        text = "消耗品から選ぶ（任意）",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        consumables.take(12).forEach { item ->
-                            val isSelected = selectedItem?.id == item.id
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    if (isSelected) {
-                                        selectedItem = null
-                                    } else {
-                                        selectedItem = item
-                                        name = item.name
-                                        if (storeName.isBlank() && !item.defaultStoreName.isNullOrBlank()) {
-                                            storeName = item.defaultStoreName
-                                        }
-                                    }
-                                },
-                                label = { Text(item.name) },
-                            )
+                ConsumableSearchPicker(
+                    consumables = consumables,
+                    selectedItem = selectedItem,
+                    onSelect = { item ->
+                        selectedItem = item
+                        if (item != null) {
+                            name = item.name
+                            if (storeName.isBlank() && !item.defaultStoreName.isNullOrBlank()) {
+                                storeName = item.defaultStoreName
+                            }
                         }
-                    }
-                }
+                    },
+                )
 
                 OutlinedTextField(
                     value = name,

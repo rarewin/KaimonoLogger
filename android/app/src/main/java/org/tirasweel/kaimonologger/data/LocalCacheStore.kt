@@ -2,6 +2,7 @@ package org.tirasweel.kaimonologger.data
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.KaimonoJson
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
@@ -11,30 +12,36 @@ import java.io.File
 
 class LocalCacheStore(private val cacheDir: File) {
     fun saveShopping(items: List<ShoppingItemDto>) =
-        writeList(SHOPPING_FILE, ListSerializer(ShoppingItemDto.serializer()), items)
+        writeJson(SHOPPING_FILE, ListSerializer(ShoppingItemDto.serializer()), items)
 
     fun loadShopping(): List<ShoppingItemDto>? =
-        readList(SHOPPING_FILE, ListSerializer(ShoppingItemDto.serializer()))
+        readJson(SHOPPING_FILE, ListSerializer(ShoppingItemDto.serializer()))
 
     fun saveItems(items: List<ItemDto>) =
-        writeList(ITEMS_FILE, ListSerializer(ItemDto.serializer()), items)
+        writeJson(ITEMS_FILE, ListSerializer(ItemDto.serializer()), items)
 
     fun loadItems(): List<ItemDto>? =
-        readList(ITEMS_FILE, ListSerializer(ItemDto.serializer()))
+        readJson(ITEMS_FILE, ListSerializer(ItemDto.serializer()))
 
     fun savePurchases(purchases: List<PurchaseDto>) =
-        writeList(PURCHASES_FILE, ListSerializer(PurchaseDto.serializer()), purchases)
+        writeJson(PURCHASES_FILE, ListSerializer(PurchaseDto.serializer()), purchases)
 
     fun loadPurchases(): List<PurchaseDto>? =
-        readList(PURCHASES_FILE, ListSerializer(PurchaseDto.serializer()))
+        readJson(PURCHASES_FILE, ListSerializer(PurchaseDto.serializer()))
 
     fun saveStores(stores: List<StoreDto>) =
-        writeList(STORES_FILE, ListSerializer(StoreDto.serializer()), stores)
+        writeJson(STORES_FILE, ListSerializer(StoreDto.serializer()), stores)
 
     fun loadStores(): List<StoreDto>? =
-        readList(STORES_FILE, ListSerializer(StoreDto.serializer()))
+        readJson(STORES_FILE, ListSerializer(StoreDto.serializer()))
 
-    private fun <T> writeList(fileName: String, serializer: KSerializer<List<T>>, data: List<T>) {
+    fun saveItemDetail(detail: ItemDetailDto) =
+        writeJson("item_detail_${detail.item.id}.json", ItemDetailDto.serializer(), detail)
+
+    fun loadItemDetail(itemId: Int): ItemDetailDto? =
+        readJson("item_detail_$itemId.json", ItemDetailDto.serializer())
+
+    private fun <T> writeJson(fileName: String, serializer: KSerializer<T>, data: T) {
         if (!cacheDir.exists()) {
             cacheDir.mkdirs()
         }
@@ -47,7 +54,7 @@ class LocalCacheStore(private val cacheDir: File) {
         }
     }
 
-    private fun <T> readList(fileName: String, serializer: KSerializer<List<T>>): List<T>? {
+    private fun <T> readJson(fileName: String, serializer: KSerializer<T>): T? {
         val target = File(cacheDir, fileName)
         if (!target.exists()) return null
         return runCatching {

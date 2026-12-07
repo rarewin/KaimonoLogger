@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.KaimonoJson
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
@@ -51,5 +52,47 @@ class ApiModelsTest {
         assertFalse(encoded.contains("\"name\""))
         assertFalse(encoded.contains("\"quantity\""))
         assertNull(req.name)
+    }
+
+    @Test
+    fun deserializeItemDetailWithConsumptionLogs() {
+        val raw = """
+            {
+              "item": {
+                "id": 5,
+                "name": "シャンプー",
+                "category": "バス用品",
+                "is_consumable": true,
+                "status": "in_stock",
+                "remaining_note": "",
+                "memo": "",
+                "created_at": "2026-12-01T10:00:00+09:00",
+                "updated_at": "2026-12-07T10:00:00+09:00",
+                "current_started_at": "2026-12-05",
+                "last_finished_at": "2026-12-04",
+                "average_cycle_days": 28
+              },
+              "purchases": [],
+              "consumption_logs": [
+                {
+                  "id": 11,
+                  "item_id": 5,
+                  "started_at": "2026-11-06",
+                  "finished_at": "2026-12-04",
+                  "duration_days": 28,
+                  "note": "使い切り",
+                  "created_at": "2026-11-06T09:00:00+09:00",
+                  "updated_at": "2026-12-04T20:00:00+09:00"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val detail = KaimonoJson.decodeFromString(ItemDetailDto.serializer(), raw)
+        assertEquals("2026-12-05", detail.item.currentStartedAt)
+        assertEquals("2026-12-04", detail.item.lastFinishedAt)
+        assertEquals(28, detail.item.averageCycleDays)
+        assertEquals(1, detail.consumptionLogs.size)
+        assertEquals(28, detail.consumptionLogs.first().durationDays)
     }
 }

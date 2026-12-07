@@ -58,6 +58,9 @@ data class ItemDto(
     @SerialName("last_purchased_at") val lastPurchasedAt: String? = null,
     @SerialName("last_price") val lastPrice: Int? = null,
     @SerialName("last_store_name") val lastStoreName: String? = null,
+    @SerialName("current_started_at") val currentStartedAt: String? = null,
+    @SerialName("last_finished_at") val lastFinishedAt: String? = null,
+    @SerialName("average_cycle_days") val averageCycleDays: Int? = null,
 )
 
 @Serializable
@@ -71,6 +74,18 @@ data class ItemCreateRequest(
     @SerialName("typical_cycle_days") val typicalCycleDays: Int? = null,
     @SerialName("default_store_name") val defaultStoreName: String? = null,
     val memo: String = "",
+)
+
+@Serializable
+data class ItemUpdateRequest(
+    val name: String? = null,
+    val category: String? = null,
+    val status: String? = null,
+    @SerialName("remaining_note") val remainingNote: String? = null,
+    @SerialName("estimated_runout_date") val estimatedRunoutDate: String? = null,
+    @SerialName("typical_cycle_days") val typicalCycleDays: Int? = null,
+    @SerialName("default_store_name") val defaultStoreName: String? = null,
+    val memo: String? = null,
 )
 
 @Serializable
@@ -162,6 +177,46 @@ data class PurchaseCreateRequest(
     @SerialName("store_name") val storeName: String? = null,
     val note: String = "",
     @SerialName("restock_item") val restockItem: Boolean = true,
+)
+
+@Serializable
+data class ConsumptionLogDto(
+    val id: Int,
+    @SerialName("item_id") val itemId: Int,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("finished_at") val finishedAt: String? = null,
+    @SerialName("duration_days") val durationDays: Int? = null,
+    val note: String = "",
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+)
+
+@Serializable
+data class ConsumptionLogCreateRequest(
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("finished_at") val finishedAt: String? = null,
+    val note: String = "",
+)
+
+@Serializable
+data class StartUsingRequest(
+    @SerialName("started_at") val startedAt: String? = null,
+    val note: String = "",
+    @SerialName("update_item_status") val updateItemStatus: Boolean = true,
+)
+
+@Serializable
+data class FinishUsingRequest(
+    @SerialName("finished_at") val finishedAt: String? = null,
+    val note: String = "",
+    @SerialName("status_after") val statusAfter: String? = "out_of_stock",
+)
+
+@Serializable
+data class ItemDetailDto(
+    val item: ItemDto,
+    val purchases: List<PurchaseDto> = emptyList(),
+    @SerialName("consumption_logs") val consumptionLogs: List<ConsumptionLogDto> = emptyList(),
 )
 
 @Serializable

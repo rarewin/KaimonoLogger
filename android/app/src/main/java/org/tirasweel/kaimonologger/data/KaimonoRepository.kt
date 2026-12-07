@@ -1,15 +1,21 @@
 package org.tirasweel.kaimonologger.data
 
 import org.tirasweel.kaimonologger.data.model.ClearCheckedResponse
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogCreateRequest
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogDto
+import org.tirasweel.kaimonologger.data.model.FinishUsingRequest
 import org.tirasweel.kaimonologger.data.model.ItemCreateRequest
+import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ItemStockUpdateRequest
+import org.tirasweel.kaimonologger.data.model.ItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseCreateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
+import org.tirasweel.kaimonologger.data.model.StartUsingRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
 
 data class CachedResult<T>(
@@ -66,6 +72,37 @@ class KaimonoRepository(
             loadCache = cache::loadItems,
         )
 
+    suspend fun fetchItemDetail(config: ServerConfig, itemId: Int): CachedResult<ItemDetailDto?> {
+        return try {
+            val detail = api.getItemDetail(config, itemId)
+            cache.saveItemDetail(detail)
+            CachedResult(data = detail, isFromCache = false, errorMessage = null)
+        } catch (e: Exception) {
+            val cached = cache.loadItemDetail(itemId)
+            if (cached != null) {
+                return CachedResult(
+                    data = cached,
+                    isFromCache = true,
+                    errorMessage = e.message ?: "オフラインのためキャッシュを表示しています",
+                )
+            }
+            val fallbackItem = cache.loadItems()?.find { it.id == itemId }
+            if (fallbackItem != null) {
+                val fallbackPurchases = cache.loadPurchases().orEmpty().filter { it.itemId == itemId }
+                return CachedResult(
+                    data = ItemDetailDto(item = fallbackItem, purchases = fallbackPurchases),
+                    isFromCache = true,
+                    errorMessage = e.message ?: "オフラインのためキャッシュを表示しています",
+                )
+            }
+            CachedResult(
+                data = null,
+                isFromCache = false,
+                errorMessage = e.message ?: "詳細の取得に失敗しました",
+            )
+        }
+    }
+
     suspend fun fetchPurchases(config: ServerConfig): CachedResult<List<PurchaseDto>> =
         fetchWithCache(
             remote = { api.listPurchases(config, limit = 100) },
@@ -105,6 +142,9 @@ class KaimonoRepository(
     suspend fun createItem(config: ServerConfig, req: ItemCreateRequest): ItemDto =
         api.createItem(config, req)
 
+    suspend fun updateItem(config: ServerConfig, itemId: Int, req: ItemUpdateRequest): ItemDto =
+        api.updateItem(config, itemId, req)
+
     suspend fun updateItemStock(
         config: ServerConfig,
         itemId: Int,
@@ -113,6 +153,27 @@ class KaimonoRepository(
 
     suspend fun deleteItem(config: ServerConfig, itemId: Int) =
         api.deleteItem(config, itemId)
+
+    suspend fun startUsingItem(
+        config: ServerConfig,
+        itemId: Int,
+        req: StartUsingRequest,
+    ): ConsumptionLogDto = api.startUsingItem(config, itemId, req)
+
+    suspend fun finishUsingItem(
+        config: ServerConfig,
+        itemId: Int,
+        req: FinishUsingRequest,
+    ): ConsumptionLogDto = api.finishUsingItem(config, itemId, req)
+
+    suspend fun createConsumptionLog(
+        config: ServerConfig,
+        itemId: Int,
+        req: ConsumptionLogCreateRequest,
+    ): ConsumptionLogDto = api.createConsumptionLog(config, itemId, req)
+
+    suspend fun deleteConsumptionLog(config: ServerConfig, logId: Int) =
+        api.deleteConsumptionLog(config, logId)
 
     suspend fun createPurchase(config: ServerConfig, req: PurchaseCreateRequest): PurchaseDto =
         api.createPurchase(config, req)

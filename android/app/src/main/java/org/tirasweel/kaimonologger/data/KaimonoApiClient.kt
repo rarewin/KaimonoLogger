@@ -13,10 +13,15 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.tirasweel.kaimonologger.data.model.ApiErrorResponse
 import org.tirasweel.kaimonologger.data.model.ClearCheckedResponse
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogCreateRequest
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogDto
+import org.tirasweel.kaimonologger.data.model.FinishUsingRequest
 import org.tirasweel.kaimonologger.data.model.HealthResponse
 import org.tirasweel.kaimonologger.data.model.ItemCreateRequest
+import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ItemStockUpdateRequest
+import org.tirasweel.kaimonologger.data.model.ItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.KaimonoJson
 import org.tirasweel.kaimonologger.data.model.PurchaseCreateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
@@ -24,6 +29,7 @@ import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
+import org.tirasweel.kaimonologger.data.model.StartUsingRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -38,9 +44,19 @@ interface KaimonoApi {
     suspend fun checkHealth(config: ServerConfig): HealthResponse
     suspend fun listStores(config: ServerConfig): List<StoreDto>
     suspend fun listItems(config: ServerConfig, status: String? = null): List<ItemDto>
+    suspend fun getItemDetail(config: ServerConfig, itemId: Int): ItemDetailDto
     suspend fun createItem(config: ServerConfig, req: ItemCreateRequest): ItemDto
+    suspend fun updateItem(config: ServerConfig, itemId: Int, req: ItemUpdateRequest): ItemDto
     suspend fun updateItemStock(config: ServerConfig, itemId: Int, req: ItemStockUpdateRequest): ItemDto
     suspend fun deleteItem(config: ServerConfig, itemId: Int)
+    suspend fun startUsingItem(config: ServerConfig, itemId: Int, req: StartUsingRequest): ConsumptionLogDto
+    suspend fun finishUsingItem(config: ServerConfig, itemId: Int, req: FinishUsingRequest): ConsumptionLogDto
+    suspend fun createConsumptionLog(
+        config: ServerConfig,
+        itemId: Int,
+        req: ConsumptionLogCreateRequest,
+    ): ConsumptionLogDto
+    suspend fun deleteConsumptionLog(config: ServerConfig, logId: Int)
     suspend fun listShopping(config: ServerConfig, includeChecked: Boolean = true): List<ShoppingItemDto>
     suspend fun addShoppingItem(config: ServerConfig, req: ShoppingItemCreateRequest): ShoppingItemDto
     suspend fun updateShoppingItem(
@@ -80,6 +96,9 @@ class HttpKaimonoApiClient(
         return get(config, "/api/items", ListSerializer(ItemDto.serializer()), query = query)
     }
 
+    override suspend fun getItemDetail(config: ServerConfig, itemId: Int): ItemDetailDto =
+        get(config, "/api/items/$itemId/detail", ItemDetailDto.serializer())
+
     override suspend fun createItem(config: ServerConfig, req: ItemCreateRequest): ItemDto =
         send(
             config,
@@ -89,6 +108,19 @@ class HttpKaimonoApiClient(
             ItemCreateRequest.serializer(),
             ItemDto.serializer(),
         )
+
+    override suspend fun updateItem(
+        config: ServerConfig,
+        itemId: Int,
+        req: ItemUpdateRequest,
+    ): ItemDto = send(
+        config,
+        "PATCH",
+        "/api/items/$itemId",
+        req,
+        ItemUpdateRequest.serializer(),
+        ItemDto.serializer(),
+    )
 
     override suspend fun updateItemStock(
         config: ServerConfig,
@@ -105,6 +137,49 @@ class HttpKaimonoApiClient(
 
     override suspend fun deleteItem(config: ServerConfig, itemId: Int) {
         delete(config, "/api/items/$itemId")
+    }
+
+    override suspend fun startUsingItem(
+        config: ServerConfig,
+        itemId: Int,
+        req: StartUsingRequest,
+    ): ConsumptionLogDto = send(
+        config,
+        "POST",
+        "/api/items/$itemId/start-using",
+        req,
+        StartUsingRequest.serializer(),
+        ConsumptionLogDto.serializer(),
+    )
+
+    override suspend fun finishUsingItem(
+        config: ServerConfig,
+        itemId: Int,
+        req: FinishUsingRequest,
+    ): ConsumptionLogDto = send(
+        config,
+        "POST",
+        "/api/items/$itemId/finish-using",
+        req,
+        FinishUsingRequest.serializer(),
+        ConsumptionLogDto.serializer(),
+    )
+
+    override suspend fun createConsumptionLog(
+        config: ServerConfig,
+        itemId: Int,
+        req: ConsumptionLogCreateRequest,
+    ): ConsumptionLogDto = send(
+        config,
+        "POST",
+        "/api/items/$itemId/consumption-logs",
+        req,
+        ConsumptionLogCreateRequest.serializer(),
+        ConsumptionLogDto.serializer(),
+    )
+
+    override suspend fun deleteConsumptionLog(config: ServerConfig, logId: Int) {
+        delete(config, "/api/items/consumption-logs/$logId")
     }
 
     override suspend fun listShopping(

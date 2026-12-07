@@ -16,12 +16,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -44,6 +47,7 @@ import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
+import org.tirasweel.kaimonologger.ui.components.filterConsumables
 
 @Composable
 fun ConsumablesScreen(
@@ -86,16 +90,18 @@ fun ConsumablesScreen(
     }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var stockEditTarget by remember { mutableStateOf<ItemDto?>(null) }
     var purchaseTarget by remember { mutableStateOf<ItemDto?>(null) }
     var deleteTarget by remember { mutableStateOf<ItemDto?>(null) }
 
-    val filteredItems = remember(items, selectedStatusFilter) {
-        if (selectedStatusFilter == null) {
+    val filteredItems = remember(items, selectedStatusFilter, searchQuery) {
+        val statusFiltered = if (selectedStatusFilter == null) {
             items.filter { it.status != ConsumableStatus.Archived.apiValue }
         } else {
             items.filter { it.status == selectedStatusFilter }
         }
+        filterConsumables(statusFiltered, searchQuery)
     }
 
     Scaffold(
@@ -114,6 +120,24 @@ fun ConsumablesScreen(
                 isFromCache = isFromCache,
                 errorMessage = errorMessage,
                 onRetry = onRetry,
+            )
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("消耗品を検索（名前・カテゴリ・メモ）") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "検索クリア")
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
             Row(
@@ -281,10 +305,15 @@ private fun ConsumableCard(
             }
 
             val scheduleParts = buildList {
+                if (!item.currentStartedAt.isNullOrBlank()) {
+                    add("使用中: ${item.currentStartedAt}〜")
+                }
                 if (!item.estimatedRunoutDate.isNullOrBlank()) {
                     add("予想切れ日: ${item.estimatedRunoutDate}")
                 }
-                if (item.typicalCycleDays != null) {
+                if (item.averageCycleDays != null) {
+                    add("実績平均: ${item.averageCycleDays}日")
+                } else if (item.typicalCycleDays != null) {
                     add("目安: ${item.typicalCycleDays}日")
                 }
             }

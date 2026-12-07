@@ -8,22 +8,29 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.tirasweel.kaimonologger.data.model.ClearCheckedResponse
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogCreateRequest
+import org.tirasweel.kaimonologger.data.model.ConsumptionLogDto
+import org.tirasweel.kaimonologger.data.model.FinishUsingRequest
 import org.tirasweel.kaimonologger.data.model.HealthResponse
 import org.tirasweel.kaimonologger.data.model.ItemCreateRequest
+import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ItemStockUpdateRequest
+import org.tirasweel.kaimonologger.data.model.ItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseCreateRequest
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
+import org.tirasweel.kaimonologger.data.model.StartUsingRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
 
 private class FakeKaimonoApi : KaimonoApi {
     var shouldFailNetwork = false
     var authFailure = false
     var shopping: List<ShoppingItemDto> = emptyList()
+    var itemDetail: ItemDetailDto? = null
     var stores: List<StoreDto> = listOf(
         StoreDto(id = 1, name = "スーパーA", createdAt = "2026-12-01T00:00:00+09:00"),
     )
@@ -40,9 +47,19 @@ private class FakeKaimonoApi : KaimonoApi {
     }
 
     override suspend fun listItems(config: ServerConfig, status: String?): List<ItemDto> = emptyList()
+    override suspend fun getItemDetail(config: ServerConfig, itemId: Int): ItemDetailDto {
+        if (shouldFailNetwork) throw ApiException(null, "サーバに接続できません")
+        return itemDetail ?: error("unused")
+    }
+
     override suspend fun createItem(config: ServerConfig, req: ItemCreateRequest): ItemDto = error("unused")
+    override suspend fun updateItem(config: ServerConfig, itemId: Int, req: ItemUpdateRequest): ItemDto = error("unused")
     override suspend fun updateItemStock(config: ServerConfig, itemId: Int, req: ItemStockUpdateRequest): ItemDto = error("unused")
     override suspend fun deleteItem(config: ServerConfig, itemId: Int) = Unit
+    override suspend fun startUsingItem(config: ServerConfig, itemId: Int, req: StartUsingRequest): ConsumptionLogDto = error("unused")
+    override suspend fun finishUsingItem(config: ServerConfig, itemId: Int, req: FinishUsingRequest): ConsumptionLogDto = error("unused")
+    override suspend fun createConsumptionLog(config: ServerConfig, itemId: Int, req: ConsumptionLogCreateRequest): ConsumptionLogDto = error("unused")
+    override suspend fun deleteConsumptionLog(config: ServerConfig, logId: Int) = Unit
 
     override suspend fun listShopping(config: ServerConfig, includeChecked: Boolean): List<ShoppingItemDto> {
         if (shouldFailNetwork) throw ApiException(null, "サーバに接続できません")
@@ -118,5 +135,28 @@ class KaimonoRepositoryTest {
         val netErr = repo.testConnection(config)
         assertFalse(netErr.ok)
         assertTrue(netErr.message.contains("接続できません"))
+    }
+
+    @Test
+    fun fetchItemDetailCachesResultAndFallsBackOffline() = runTest {
+        val sampleDetail = ItemDetailDto(
+            item = ItemDto(
+                id = 7,
+                name = "歯磨き粉",
+                createdAt = "2026-12-01T00:00:00+09:00",
+                updatedAt = "2026-12-01T00:00:00+09:00",
+            ),
+        )
+        val api = FakeKaimonoApi().apply { itemDetail = sampleDetail }
+        val repo = KaimonoRepository(api, LocalCacheStore(tempFolder.newFolder("cache3")))
+
+        val online = repo.fetchItemDetail(config, 7)
+        assertFalse(online.isFromCache)
+        assertEquals("歯磨き粉", online.data?.item?.name)
+
+        api.shouldFailNetwork = true
+        val offline = repo.fetchItemDetail(config, 7)
+        assertTrue(offline.isFromCache)
+        assertEquals("歯磨き粉", offline.data?.item?.name)
     }
 }
