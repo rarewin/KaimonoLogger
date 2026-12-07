@@ -6,12 +6,16 @@ from mcp.server.mcpserver import MCPServer
 
 from kaimono_server.db import Database
 from kaimono_server.models import (
+    ConsumptionLogCreate,
+    FinishUsingRequest,
     ItemStatus,
     ItemStockUpdate,
     PurchaseCreate,
     ShoppingItemCompleteRequest,
     ShoppingItemCreate,
+    StartUsingRequest,
 )
+from kaimono_server.services import consumption as consumption_service
 from kaimono_server.services import items as item_service
 from kaimono_server.services import purchases as purchase_service
 from kaimono_server.services import readonly_query as readonly_service
@@ -207,6 +211,61 @@ def create_mcp_server(db: Database) -> MCPServer:
                 limit=limit,
             )
         ]
+
+    @mcp.tool()
+    def get_consumable_detail(item_id: int) -> dict[str, Any]:
+        """Return item details including purchase history and usage period logs."""
+        return consumption_service.get_item_detail(db, item_id).model_dump()
+
+    @mcp.tool()
+    def start_using_consumable(
+        item_id: int,
+        started_at: str | None = None,
+        note: str = "",
+        update_item_status: bool = True,
+    ) -> dict[str, Any]:
+        """Record the date when an item started being used."""
+        return consumption_service.start_using_item(
+            db,
+            item_id,
+            StartUsingRequest(
+                started_at=started_at,
+                note=note,
+                update_item_status=update_item_status,
+            ),
+        ).model_dump()
+
+    @mcp.tool()
+    def finish_using_consumable(
+        item_id: int,
+        finished_at: str | None = None,
+        note: str = "",
+        status_after: ItemStatus | None = "out_of_stock",
+    ) -> dict[str, Any]:
+        """Record the date when an item finished being used and close any open usage period."""
+        return consumption_service.finish_using_item(
+            db,
+            item_id,
+            FinishUsingRequest(
+                finished_at=finished_at,
+                note=note,
+                status_after=status_after,
+            ),
+        ).model_dump()
+
+    @mcp.tool()
+    def record_consumption_log(
+        item_id: int,
+        started_at: str | None = None,
+        finished_at: str | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Manually record a usage period (started_at and/or finished_at) for an item."""
+        return consumption_service.create_consumption_log(
+            db,
+            item_id,
+            ConsumptionLogCreate(started_at=started_at, finished_at=finished_at, note=note),
+        ).model_dump()
 
     @mcp.tool()
     def list_stores() -> list[dict[str, Any]]:

@@ -31,7 +31,26 @@ SELECT
     i.updated_at,
     lp.purchased_at AS last_purchased_at,
     lp.price AS last_price,
-    ls.name AS last_store_name
+    ls.name AS last_store_name,
+    (
+        SELECT c.started_at
+        FROM consumption_logs c
+        WHERE c.item_id = i.id AND c.started_at IS NOT NULL AND c.finished_at IS NULL
+        ORDER BY c.started_at DESC, c.id DESC
+        LIMIT 1
+    ) AS current_started_at,
+    (
+        SELECT c.finished_at
+        FROM consumption_logs c
+        WHERE c.item_id = i.id AND c.finished_at IS NOT NULL
+        ORDER BY c.finished_at DESC, c.id DESC
+        LIMIT 1
+    ) AS last_finished_at,
+    (
+        SELECT CAST(ROUND(AVG(julianday(c.finished_at) - julianday(c.started_at))) AS INTEGER)
+        FROM consumption_logs c
+        WHERE c.item_id = i.id AND c.started_at IS NOT NULL AND c.finished_at IS NOT NULL
+    ) AS average_cycle_days
 FROM items i
 LEFT JOIN stores ds ON ds.id = i.default_store_id
 LEFT JOIN purchase_logs lp ON lp.id = (
@@ -63,6 +82,9 @@ def _row_to_item(row: sqlite3.Row) -> ItemResponse:
         last_purchased_at=row["last_purchased_at"],
         last_price=row["last_price"],
         last_store_name=row["last_store_name"],
+        current_started_at=row["current_started_at"],
+        last_finished_at=row["last_finished_at"],
+        average_cycle_days=row["average_cycle_days"],
     )
 
 

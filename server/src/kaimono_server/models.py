@@ -101,6 +101,62 @@ class ItemResponse(BaseModel):
     last_purchased_at: str | None = None
     last_price: int | None = None
     last_store_name: str | None = None
+    current_started_at: str | None = None
+    last_finished_at: str | None = None
+    average_cycle_days: int | None = None
+
+
+class ConsumptionLogCreate(BaseModel):
+    """Request body for recording a usage period log manually."""
+
+    started_at: IsoDateStr | None = None
+    finished_at: IsoDateStr | None = None
+    note: str = Field(default="", max_length=500)
+
+
+class ConsumptionLogUpdate(BaseModel):
+    """Request body for updating a usage period log."""
+
+    started_at: IsoDateStr | None = None
+    finished_at: IsoDateStr | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+class StartUsingRequest(BaseModel):
+    """Request body for marking an item as started in use."""
+
+    started_at: IsoDateStr | None = None
+    note: str = Field(default="", max_length=500)
+    update_item_status: bool = True
+
+
+class FinishUsingRequest(BaseModel):
+    """Request body for marking an item as finished."""
+
+    finished_at: IsoDateStr | None = None
+    note: str = Field(default="", max_length=500)
+    status_after: ItemStatus | None = "out_of_stock"
+
+
+class ConsumptionLogResponse(BaseModel):
+    """Usage period log representation."""
+
+    id: int
+    item_id: int
+    started_at: str | None
+    finished_at: str | None
+    duration_days: int | None
+    note: str
+    created_at: str
+    updated_at: str
+
+
+class ItemDetailResponse(BaseModel):
+    """Detailed item view including purchase history and usage logs."""
+
+    item: ItemResponse
+    purchases: list["PurchaseResponse"]
+    consumption_logs: list[ConsumptionLogResponse]
 
 
 class ShoppingItemCreate(BaseModel):

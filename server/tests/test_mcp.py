@@ -91,6 +91,10 @@ async def test_mcp_auth_and_tool_workflow(tmp_path: Path) -> None:
                 "update_consumable_status",
                 "record_purchase",
                 "list_purchase_logs",
+                "get_consumable_detail",
+                "start_using_consumable",
+                "finish_using_consumable",
+                "record_consumption_log",
                 "list_stores",
                 "get_db_schema",
                 "query_readonly_sql",
@@ -173,3 +177,49 @@ async def test_mcp_auth_and_tool_workflow(tmp_path: Path) -> None:
             assert sql_res.status_code == 200
             sql_data = json.loads(_parse_mcp_response(sql_res)["result"]["content"][0]["text"])
             assert sql_data["rows"] == [{"item_name": "食器用洗剤", "price": 298}]
+
+            start_res = await _mcp_rpc(
+                client,
+                "tools/call",
+                {
+                    "name": "start_using_consumable",
+                    "arguments": {"item_id": item_id, "started_at": "2026-12-07"},
+                },
+                req_id=7,
+                headers=auth,
+            )
+            assert start_res.status_code == 200
+
+            finish_res = await _mcp_rpc(
+                client,
+                "tools/call",
+                {
+                    "name": "finish_using_consumable",
+                    "arguments": {"item_id": item_id, "finished_at": "2026-12-27"},
+                },
+                req_id=8,
+                headers=auth,
+            )
+            assert finish_res.status_code == 200
+            finish_data = json.loads(
+                _parse_mcp_response(finish_res)["result"]["content"][0]["text"]
+            )
+            assert finish_data["duration_days"] == 20
+
+            detail_res = await _mcp_rpc(
+                client,
+                "tools/call",
+                {
+                    "name": "get_consumable_detail",
+                    "arguments": {"item_id": item_id},
+                },
+                req_id=9,
+                headers=auth,
+            )
+            assert detail_res.status_code == 200
+            detail_data = json.loads(
+                _parse_mcp_response(detail_res)["result"]["content"][0]["text"]
+            )
+            assert detail_data["item"]["average_cycle_days"] == 20
+            assert len(detail_data["purchases"]) == 1
+            assert len(detail_data["consumption_logs"]) == 1

@@ -169,3 +169,88 @@ def test_shopping_complete_and_batch_checkout(tmp_path: Path) -> None:
         assert [e["id"] for e in remaining] == [s1["id"]]
         cleared = client.delete("/api/shopping/checked").json()
         assert cleared["deleted_count"] == 1
+
+
+def test_consumption_logs_and_item_detail(tmp_path: Path) -> None:
+    with _make_client(tmp_path) as client:
+        item = client.post(
+            "/api/items",
+            json={
+                "name": "シャンプー",
+                "category": "バス用品",
+                "status": "in_stock",
+                "typical_cycle_days": 30,
+            },
+        ).json()
+        item_id = item["id"]
+
+        client.post(
+            "/api/purchases",
+            json={
+                "item_id": item_id,
+                "purchased_at": "2026-11-01",
+                "price": 780,
+                "store_name": "マツキヨ",
+            },
+        )
+
+        # Start using -> records open log and computes runout date
+        started = client.post(
+            f"/api/items/{item_id}/start-using",
+            json={"started_at": "2026-11-05", "note": "開封"},
+        )
+        assert started.status_code == 201
+        started_log = started.json()
+        assert started_log["started_at"] == "2026-11-05"
+        assert started_log["finished_at"] is None
+
+        mid_item = client.get(f"/api/items/{item_id}").json()
+        assert mid_item["current_started_at"] == "2026-11-05"
+        assert mid_item["estimated_runout_date"] == "2026-12-05"
+
+        # Finish using -> closes open log and calculates duration_days
+        finished = client.post(
+            f"/api/items/{item_id}/finish-using",
+            json={"finished_at": "2026-12-05", "note": "使い切り", "status_after": "out_of_stock"},
+        )
+        assert finished.status_code == 200
+        finished_log = finished.json()
+        assert finished_log["id"] == started_log["id"]
+        assert finished_log["duration_days"] == 30
+
+        # Manual period creation + update + delete
+        manual = client.post(
+            f"/api/items/{item_id}/consumption-logs",
+            json={"started_at": "2026-10-01", "finished_at": "2026-10-21"},
+        )
+        assert manual.status_code == 201
+        manual_id = manual.json()["id"]
+
+        patched = client.patch(
+            f"/api/items/consumption-logs/{manual_id}",
+            json={"note": "先月分"},
+        )
+        assert patched.status_code == 200
+        assert patched.json()["note"] == "先月分"
+
+        # Invalid period rejected
+        bad = client.post(
+            f"/api/items/{item_id}/consumption-logs",
+            json={"started_at": "2026-12-10", "finished_at": "2026-12-01"},
+        )
+        assert bad.status_code == 400
+
+        # Detail endpoint bundles item (with average_cycle_days=25), purchases, and logs
+        detail_res = client.get(f"/api/items/{item_id}/detail")
+        assert detail_res.status_code == 200
+        detail = detail_res.json()
+        assert detail["item"]["status"] == "out_of_stock"
+        assert detail["item"]["current_started_at"] is None
+        assert detail["item"]["last_finished_at"] == "2026-12-05"
+        assert detail["item"]["average_cycle_days"] == 25
+        assert len(detail["purchases"]) == 1
+        assert len(detail["consumption_logs"]) == 2
+
+        del_res = client.delete(f"/api/items/consumption-logs/{manual_id}")
+        assert del_res.status_code == 204
+        assert len(client.get(f"/api/items/{item_id}/consumption-logs").json()) == 1

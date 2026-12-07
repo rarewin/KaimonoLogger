@@ -30,8 +30,14 @@ def test_initialize_migrations_idempotent_and_wal(tmp_path: Path) -> None:
         }
 
     assert journal_mode.lower() == "wal"
-    assert user_version == 1
-    assert {"stores", "items", "shopping_list", "purchase_logs"}.issubset(tables)
+    assert user_version == 2
+    assert {
+        "stores",
+        "items",
+        "shopping_list",
+        "purchase_logs",
+        "consumption_logs",
+    }.issubset(tables)
 
 
 def test_readonly_sql_allows_select_and_with_and_caps_rows(tmp_path: Path) -> None:
