@@ -1,0 +1,55 @@
+package org.tirasweel.kaimonologger.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.tirasweel.kaimonologger.data.model.ItemDto
+import org.tirasweel.kaimonologger.data.model.KaimonoJson
+import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
+
+class ApiModelsTest {
+    @Test
+    fun deserializeItemDtoFromServerJson() {
+        val raw = """
+            {
+              "id": 1,
+              "name": "洗濯洗剤",
+              "category": "日用品",
+              "is_consumable": true,
+              "status": "low",
+              "remaining_note": "あと1週間",
+              "estimated_runout_date": "2026-12-14",
+              "typical_cycle_days": 45,
+              "default_store_id": 2,
+              "default_store_name": "ドラッグストア",
+              "memo": "",
+              "created_at": "2026-12-01T10:00:00+09:00",
+              "updated_at": "2026-12-07T10:00:00+09:00",
+              "last_purchased_at": "2026-11-01",
+              "last_price": 398,
+              "last_store_name": "ドラッグストア",
+              "unexpected_future_field": "ignored"
+            }
+        """.trimIndent()
+
+        val dto = KaimonoJson.decodeFromString(ItemDto.serializer(), raw)
+        assertEquals(1, dto.id)
+        assertEquals("洗濯洗剤", dto.name)
+        assertEquals("low", dto.status)
+        assertEquals("2026-12-14", dto.estimatedRunoutDate)
+        assertEquals(398, dto.lastPrice)
+        assertEquals("ドラッグストア", dto.lastStoreName)
+    }
+
+    @Test
+    fun serializePatchOmitsNullFields() {
+        val req = ShoppingItemUpdateRequest(isChecked = true)
+        val encoded = KaimonoJson.encodeToString(ShoppingItemUpdateRequest.serializer(), req)
+        assertTrue(encoded.contains("\"is_checked\":true"))
+        assertFalse(encoded.contains("\"name\""))
+        assertFalse(encoded.contains("\"quantity\""))
+        assertNull(req.name)
+    }
+}
