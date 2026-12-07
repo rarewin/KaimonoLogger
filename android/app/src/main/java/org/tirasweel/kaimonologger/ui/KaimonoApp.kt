@@ -1,8 +1,5 @@
 package org.tirasweel.kaimonologger.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -15,7 +12,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -27,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -40,18 +35,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import org.tirasweel.kaimonologger.ui.screens.ConsumablesScreen
+import org.tirasweel.kaimonologger.ui.screens.HistoryScreen
 import org.tirasweel.kaimonologger.ui.screens.SettingsScreen
 import org.tirasweel.kaimonologger.ui.screens.ShoppingScreen
 
 enum class AppDestination(
     val route: String,
     val label: String,
-    val description: String,
 ) {
-    Shopping("shopping", "買い物", "買い物リスト"),
-    Consumables("consumables", "消耗品", "消耗品・残量管理（準備中）"),
-    History("history", "履歴", "購入履歴（準備中）"),
-    Settings("settings", "設定", "サーバ接続設定"),
+    Shopping("shopping", "買い物"),
+    Consumables("consumables", "消耗品"),
+    History("history", "履歴"),
+    Settings("settings", "設定"),
 }
 
 private fun AppDestination.icon(): ImageVector = when (this) {
@@ -162,10 +158,38 @@ fun KaimonoApp() {
                 )
             }
             composable(AppDestination.Consumables.route) {
-                PlaceholderScreen(destination = AppDestination.Consumables)
+                ConsumablesScreen(
+                    isConfigured = uiState.isConfigured,
+                    isFromCache = uiState.isFromCache,
+                    errorMessage = uiState.errorMessage,
+                    items = uiState.items,
+                    selectedStatusFilter = uiState.selectedStatusFilter,
+                    stores = uiState.stores,
+                    onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                    onRetry = { viewModel.refreshAll() },
+                    onSelectStatusFilter = viewModel::setStatusFilter,
+                    onCreateItem = viewModel::createItem,
+                    onUpdateStock = viewModel::updateItemStock,
+                    onAddToShopping = viewModel::addConsumableToShopping,
+                    onRecordPurchase = viewModel::recordPurchase,
+                    onDeleteItem = viewModel::deleteItem,
+                )
             }
             composable(AppDestination.History.route) {
-                PlaceholderScreen(destination = AppDestination.History)
+                HistoryScreen(
+                    isConfigured = uiState.isConfigured,
+                    isFromCache = uiState.isFromCache,
+                    errorMessage = uiState.errorMessage,
+                    purchases = uiState.purchases,
+                    selectedStoreFilter = uiState.selectedStoreFilter,
+                    consumables = uiState.items,
+                    stores = uiState.stores,
+                    onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                    onRetry = { viewModel.refreshAll() },
+                    onSelectStoreFilter = viewModel::setStoreFilter,
+                    onRecordPurchase = viewModel::recordPurchase,
+                    onDeletePurchase = viewModel::deletePurchase,
+                )
             }
             composable(AppDestination.Settings.route) {
                 SettingsScreen(
@@ -178,26 +202,5 @@ fun KaimonoApp() {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun PlaceholderScreen(destination: AppDestination) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = destination.label,
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(
-            text = destination.description,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }

@@ -53,6 +53,7 @@ import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
+import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
 import java.time.LocalDate
 
@@ -348,27 +349,12 @@ private fun AddShoppingItemDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                StoreSelectorField(
                     value = storeName,
                     onValueChange = { storeName = it },
-                    label = { Text("購入予定店（任意）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "購入予定店（任意）",
+                    stores = stores,
                 )
-                if (stores.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        stores.take(8).forEach { s ->
-                            FilterChip(
-                                selected = storeName == s.name,
-                                onClick = { storeName = s.name },
-                                label = { Text(s.name) },
-                            )
-                        }
-                    }
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -439,27 +425,12 @@ private fun CheckoutDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                StoreSelectorField(
                     value = defaultStoreName,
                     onValueChange = { defaultStoreName = it },
-                    label = { Text("購入店（未設定項目の共通店舗）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "購入店（未設定項目の共通店舗）",
+                    stores = stores,
                 )
-                if (stores.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        stores.take(8).forEach { s ->
-                            FilterChip(
-                                selected = defaultStoreName == s.name,
-                                onClick = { defaultStoreName = s.name },
-                                label = { Text(s.name) },
-                            )
-                        }
-                    }
-                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text("各品目の価格（円・任意）", style = MaterialTheme.typography.labelMedium)
                 checkedItems.forEach { item ->
