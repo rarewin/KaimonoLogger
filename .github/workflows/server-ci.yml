@@ -1,0 +1,47 @@
+name: Server CI
+
+on:
+  push:
+    branches: ["master", "main"]
+    paths:
+      - "server/**"
+      - ".github/workflows/server-ci.yml"
+  pull_request:
+    branches: ["master", "main"]
+    paths:
+      - "server/**"
+      - ".github/workflows/server-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: "server/uv.lock"
+
+      - name: Install dependencies
+        working-directory: server
+        run: uv sync --frozen
+
+      - name: Run Ruff lint
+        working-directory: server
+        run: uv run ruff check src tests
+
+      - name: Run pytest
+        working-directory: server
+        run: uv run pytest -v
