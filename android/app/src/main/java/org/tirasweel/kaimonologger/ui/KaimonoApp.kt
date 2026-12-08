@@ -43,8 +43,10 @@ import org.tirasweel.kaimonologger.ui.screens.ConsumablesScreen
 import org.tirasweel.kaimonologger.ui.screens.HistoryScreen
 import org.tirasweel.kaimonologger.ui.screens.SettingsScreen
 import org.tirasweel.kaimonologger.ui.screens.ShoppingScreen
+import org.tirasweel.kaimonologger.ui.screens.StoreManagementScreen
 
 private const val DETAIL_ROUTE = "consumables/{itemId}"
+private const val STORE_MANAGEMENT_ROUTE = "settings/stores"
 
 enum class AppDestination(
     val route: String,
@@ -75,6 +77,8 @@ fun KaimonoApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isDetailRoute = currentDestination?.route == DETAIL_ROUTE
+    val isStoreManageRoute = currentDestination?.route == STORE_MANAGEMENT_ROUTE
+    val isSubScreen = isDetailRoute || isStoreManageRoute
     val activeDetailItemId = if (isDetailRoute) {
         navBackStackEntry?.arguments?.getInt("itemId")
     } else {
@@ -82,7 +86,11 @@ fun KaimonoApp() {
     }
     val activeTab = AppDestination.entries.find { dest ->
         currentDestination?.hierarchy?.any { it.route == dest.route } == true
-    } ?: if (isDetailRoute) AppDestination.Consumables else AppDestination.Shopping
+    } ?: when {
+        isDetailRoute -> AppDestination.Consumables
+        isStoreManageRoute -> AppDestination.Settings
+        else -> AppDestination.Shopping
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage ?: return@LaunchedEffect
@@ -105,18 +113,20 @@ fun KaimonoApp() {
         topBar = {
             TopAppBar(
                 title = {
-                    val titleText = if (isDetailRoute) {
-                        uiState.selectedItemDetail
-                            ?.takeIf { it.item.id == activeDetailItemId }
-                            ?.item
-                            ?.name ?: "消耗品詳細"
-                    } else {
-                        activeTab.label
+                    val titleText = when {
+                        isDetailRoute -> {
+                            uiState.selectedItemDetail
+                                ?.takeIf { it.item.id == activeDetailItemId }
+                                ?.item
+                                ?.name ?: "消耗品詳細"
+                        }
+                        isStoreManageRoute -> "店舗・店の種類を管理"
+                        else -> activeTab.label
                     }
                     Text(text = titleText)
                 },
                 navigationIcon = {
-                    if (isDetailRoute) {
+                    if (isSubScreen) {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -126,7 +136,7 @@ fun KaimonoApp() {
                     }
                 },
                 actions = {
-                    if (uiState.isConfigured && activeTab != AppDestination.Settings) {
+                    if (uiState.isConfigured && (activeTab != AppDestination.Settings || isStoreManageRoute)) {
                         val busy = uiState.isLoading || uiState.isLoadingDetail
                         IconButton(
                             onClick = {
@@ -151,7 +161,7 @@ fun KaimonoApp() {
             )
         },
         bottomBar = {
-            if (!isDetailRoute) {
+            if (!isSubScreen) {
                 NavigationBar {
                     AppDestination.entries.forEach { destination ->
                         val selected = currentDestination?.hierarchy?.any {
@@ -266,10 +276,27 @@ fun KaimonoApp() {
                 SettingsScreen(
                     serverUrl = uiState.serverUrl,
                     apiToken = uiState.apiToken,
+                    isConfigured = uiState.isConfigured,
+                    storeCount = uiState.stores.size,
+                    tagCount = uiState.storeTags.size,
                     isTestingConnection = uiState.isTestingConnection,
                     connectionTestResult = uiState.connectionTestResult,
                     onTestConnection = viewModel::testConnection,
                     onSave = viewModel::saveSettings,
+                    onOpenStoreManagement = {
+                        navController.navigate(STORE_MANAGEMENT_ROUTE)
+                    },
+                )
+            }
+            composable(STORE_MANAGEMENT_ROUTE) {
+                StoreManagementScreen(
+                    stores = uiState.stores,
+                    storeTags = uiState.storeTags,
+                    onCreateTag = viewModel::createStoreTag,
+                    onDeleteTag = viewModel::deleteStoreTag,
+                    onCreateStore = viewModel::createStore,
+                    onUpdateStore = viewModel::updateStore,
+                    onDeleteStore = viewModel::deleteStore,
                 )
             }
         }

@@ -33,10 +33,37 @@ data class HealthResponse(
 )
 
 @Serializable
+data class StoreTagDto(
+    val id: Int,
+    val name: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class StoreTagCreateRequest(
+    val name: String,
+)
+
+@Serializable
+data class StoreCreateRequest(
+    val name: String,
+    val memo: String = "",
+    @SerialName("store_tags") val storeTags: List<String> = emptyList(),
+)
+
+@Serializable
+data class StoreUpdateRequest(
+    val name: String? = null,
+    val memo: String? = null,
+    @SerialName("store_tags") val storeTags: List<String>? = null,
+)
+
+@Serializable
 data class StoreDto(
     val id: Int,
     val name: String,
     val memo: String = "",
+    @SerialName("store_tags") val storeTags: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String,
 )
 
@@ -52,6 +79,7 @@ data class ItemDto(
     @SerialName("typical_cycle_days") val typicalCycleDays: Int? = null,
     @SerialName("default_store_id") val defaultStoreId: Int? = null,
     @SerialName("default_store_name") val defaultStoreName: String? = null,
+    @SerialName("store_tags") val storeTags: List<String> = emptyList(),
     val memo: String = "",
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
@@ -73,6 +101,7 @@ data class ItemCreateRequest(
     @SerialName("estimated_runout_date") val estimatedRunoutDate: String? = null,
     @SerialName("typical_cycle_days") val typicalCycleDays: Int? = null,
     @SerialName("default_store_name") val defaultStoreName: String? = null,
+    @SerialName("store_tags") val storeTags: List<String> = emptyList(),
     val memo: String = "",
 )
 
@@ -85,6 +114,7 @@ data class ItemUpdateRequest(
     @SerialName("estimated_runout_date") val estimatedRunoutDate: String? = null,
     @SerialName("typical_cycle_days") val typicalCycleDays: Int? = null,
     @SerialName("default_store_name") val defaultStoreName: String? = null,
+    @SerialName("store_tags") val storeTags: List<String>? = null,
     val memo: String? = null,
 )
 
@@ -104,6 +134,7 @@ data class ShoppingItemDto(
     val quantity: String = "1",
     @SerialName("target_store_id") val targetStoreId: Int? = null,
     @SerialName("target_store_name") val targetStoreName: String? = null,
+    @SerialName("store_tags") val storeTags: List<String> = emptyList(),
     val priority: Int = 0,
     val note: String = "",
     @SerialName("is_checked") val isChecked: Boolean = false,
@@ -117,6 +148,7 @@ data class ShoppingItemCreateRequest(
     val name: String? = null,
     val quantity: String = "1",
     @SerialName("target_store_name") val targetStoreName: String? = null,
+    @SerialName("store_tags") val storeTags: List<String>? = null,
     val priority: Int = 0,
     val note: String = "",
 )
@@ -126,6 +158,7 @@ data class ShoppingItemUpdateRequest(
     val name: String? = null,
     val quantity: String? = null,
     @SerialName("target_store_name") val targetStoreName: String? = null,
+    @SerialName("store_tags") val storeTags: List<String>? = null,
     val priority: Int? = null,
     val note: String? = null,
     @SerialName("is_checked") val isChecked: Boolean? = null,

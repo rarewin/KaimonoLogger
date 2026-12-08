@@ -16,7 +16,11 @@ import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.StartUsingRequest
+import org.tirasweel.kaimonologger.data.model.StoreCreateRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagCreateRequest
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.model.StoreUpdateRequest
 
 data class CachedResult<T>(
     val data: T,
@@ -116,6 +120,28 @@ class KaimonoRepository(
             saveCache = cache::saveStores,
             loadCache = cache::loadStores,
         )
+
+    suspend fun fetchStoreTags(config: ServerConfig): CachedResult<List<StoreTagDto>> =
+        fetchWithCache(
+            remote = { api.listStoreTags(config) },
+            saveCache = cache::saveStoreTags,
+            loadCache = cache::loadStoreTags,
+        )
+
+    suspend fun createStoreTag(config: ServerConfig, req: StoreTagCreateRequest): StoreTagDto =
+        api.createStoreTag(config, req)
+
+    suspend fun deleteStoreTag(config: ServerConfig, tagId: Int) =
+        api.deleteStoreTag(config, tagId)
+
+    suspend fun createStore(config: ServerConfig, req: StoreCreateRequest): StoreDto =
+        api.createStore(config, req)
+
+    suspend fun updateStore(config: ServerConfig, storeId: Int, req: StoreUpdateRequest): StoreDto =
+        api.updateStore(config, storeId, req)
+
+    suspend fun deleteStore(config: ServerConfig, storeId: Int) =
+        api.deleteStore(config, storeId)
 
     suspend fun addShoppingItem(
         config: ServerConfig,

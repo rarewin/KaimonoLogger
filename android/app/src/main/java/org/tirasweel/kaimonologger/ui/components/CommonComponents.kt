@@ -429,3 +429,28 @@ fun RecordPurchaseDialog(
         },
     )
 }
+
+@Composable
+fun StoreTagsSelector(
+    availableTags: List<String>,
+    selectedTags: Set<String>,
+    onToggleTag: (String) -> Unit,
+    label: String = "買える店の種類（複数選択可）",
+) {
+    if (availableTags.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            availableTags.forEach { tag ->
+                FilterChip(
+                    selected = tag in selectedTags,
+                    onClick = { onToggleTag(tag) },
+                    label = { Text(tag) },
+                )
+            }
+        }
+    }
+}

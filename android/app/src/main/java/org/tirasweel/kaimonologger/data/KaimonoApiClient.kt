@@ -30,7 +30,11 @@ import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.StartUsingRequest
+import org.tirasweel.kaimonologger.data.model.StoreCreateRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagCreateRequest
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.model.StoreUpdateRequest
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -42,7 +46,13 @@ class ApiException(
 
 interface KaimonoApi {
     suspend fun checkHealth(config: ServerConfig): HealthResponse
+    suspend fun listStoreTags(config: ServerConfig): List<StoreTagDto>
+    suspend fun createStoreTag(config: ServerConfig, req: StoreTagCreateRequest): StoreTagDto
+    suspend fun deleteStoreTag(config: ServerConfig, tagId: Int)
     suspend fun listStores(config: ServerConfig): List<StoreDto>
+    suspend fun createStore(config: ServerConfig, req: StoreCreateRequest): StoreDto
+    suspend fun updateStore(config: ServerConfig, storeId: Int, req: StoreUpdateRequest): StoreDto
+    suspend fun deleteStore(config: ServerConfig, storeId: Int)
     suspend fun listItems(config: ServerConfig, status: String? = null): List<ItemDto>
     suspend fun getItemDetail(config: ServerConfig, itemId: Int): ItemDetailDto
     suspend fun createItem(config: ServerConfig, req: ItemCreateRequest): ItemDto
@@ -88,8 +98,54 @@ class HttpKaimonoApiClient(
     override suspend fun checkHealth(config: ServerConfig): HealthResponse =
         get(config, "/health", HealthResponse.serializer(), includeAuth = false)
 
+    override suspend fun listStoreTags(config: ServerConfig): List<StoreTagDto> =
+        get(config, "/api/stores/tags", ListSerializer(StoreTagDto.serializer()))
+
+    override suspend fun createStoreTag(
+        config: ServerConfig,
+        req: StoreTagCreateRequest,
+    ): StoreTagDto = send(
+        config,
+        "POST",
+        "/api/stores/tags",
+        req,
+        StoreTagCreateRequest.serializer(),
+        StoreTagDto.serializer(),
+    )
+
+    override suspend fun deleteStoreTag(config: ServerConfig, tagId: Int) {
+        delete(config, "/api/stores/tags/$tagId")
+    }
+
     override suspend fun listStores(config: ServerConfig): List<StoreDto> =
         get(config, "/api/stores", ListSerializer(StoreDto.serializer()))
+
+    override suspend fun createStore(config: ServerConfig, req: StoreCreateRequest): StoreDto =
+        send(
+            config,
+            "POST",
+            "/api/stores",
+            req,
+            StoreCreateRequest.serializer(),
+            StoreDto.serializer(),
+        )
+
+    override suspend fun updateStore(
+        config: ServerConfig,
+        storeId: Int,
+        req: StoreUpdateRequest,
+    ): StoreDto = send(
+        config,
+        "PATCH",
+        "/api/stores/$storeId",
+        req,
+        StoreUpdateRequest.serializer(),
+        StoreDto.serializer(),
+    )
+
+    override suspend fun deleteStore(config: ServerConfig, storeId: Int) {
+        delete(config, "/api/stores/$storeId")
+    }
 
     override suspend fun listItems(config: ServerConfig, status: String?): List<ItemDto> {
         val query = if (status != null) mapOf("status" to status) else emptyMap()

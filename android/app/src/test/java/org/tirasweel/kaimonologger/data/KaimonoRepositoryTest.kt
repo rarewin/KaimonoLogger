@@ -24,7 +24,11 @@ import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.StartUsingRequest
+import org.tirasweel.kaimonologger.data.model.StoreCreateRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagCreateRequest
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.model.StoreUpdateRequest
 
 private class FakeKaimonoApi : KaimonoApi {
     var shouldFailNetwork = false
@@ -40,11 +44,19 @@ private class FakeKaimonoApi : KaimonoApi {
         return HealthResponse("ok")
     }
 
+    override suspend fun listStoreTags(config: ServerConfig): List<StoreTagDto> = emptyList()
+    override suspend fun createStoreTag(config: ServerConfig, req: StoreTagCreateRequest): StoreTagDto = error("unused")
+    override suspend fun deleteStoreTag(config: ServerConfig, tagId: Int) = Unit
+
     override suspend fun listStores(config: ServerConfig): List<StoreDto> {
         if (shouldFailNetwork) throw ApiException(null, "サーバに接続できません")
         if (authFailure) throw ApiException(401, "認証エラー (401): APIトークンを確認してください")
         return stores
     }
+
+    override suspend fun createStore(config: ServerConfig, req: StoreCreateRequest): StoreDto = error("unused")
+    override suspend fun updateStore(config: ServerConfig, storeId: Int, req: StoreUpdateRequest): StoreDto = error("unused")
+    override suspend fun deleteStore(config: ServerConfig, storeId: Int) = Unit
 
     override suspend fun listItems(config: ServerConfig, status: String?): List<ItemDto> = emptyList()
     override suspend fun getItemDetail(config: ServerConfig, itemId: Int): ItemDetailDto {

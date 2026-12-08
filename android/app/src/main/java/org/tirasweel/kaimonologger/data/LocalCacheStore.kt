@@ -8,6 +8,7 @@ import org.tirasweel.kaimonologger.data.model.KaimonoJson
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import java.io.File
 
 class LocalCacheStore(private val cacheDir: File) {
@@ -34,6 +35,12 @@ class LocalCacheStore(private val cacheDir: File) {
 
     fun loadStores(): List<StoreDto>? =
         readJson(STORES_FILE, ListSerializer(StoreDto.serializer()))
+
+    fun saveStoreTags(tags: List<StoreTagDto>) =
+        writeJson(STORE_TAGS_FILE, ListSerializer(StoreTagDto.serializer()), tags)
+
+    fun loadStoreTags(): List<StoreTagDto>? =
+        readJson(STORE_TAGS_FILE, ListSerializer(StoreTagDto.serializer()))
 
     fun saveItemDetail(detail: ItemDetailDto) =
         writeJson("item_detail_${detail.item.id}.json", ItemDetailDto.serializer(), detail)
@@ -68,5 +75,6 @@ class LocalCacheStore(private val cacheDir: File) {
         const val ITEMS_FILE = "items.json"
         const val PURCHASES_FILE = "purchases.json"
         const val STORES_FILE = "stores.json"
+        const val STORE_TAGS_FILE = "store_tags.json"
     }
 }

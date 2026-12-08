@@ -32,7 +32,11 @@ import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
 import org.tirasweel.kaimonologger.data.model.StartUsingRequest
+import org.tirasweel.kaimonologger.data.model.StoreCreateRequest
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagCreateRequest
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.model.StoreUpdateRequest
 import java.io.File
 
 data class KaimonoUiState(
@@ -56,6 +60,7 @@ data class KaimonoUiState(
     val purchases: List<PurchaseDto> = emptyList(),
     val selectedStoreFilter: String? = null,
     val stores: List<StoreDto> = emptyList(),
+    val storeTags: List<StoreTagDto> = emptyList(),
 )
 
 class KaimonoViewModel(
@@ -119,27 +124,41 @@ class KaimonoViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val (shopping, items, purchases, stores) = coroutineScope {
+            coroutineScope {
                 val s = async { repository.fetchShopping(config) }
                 val i = async { repository.fetchItems(config) }
                 val p = async { repository.fetchPurchases(config) }
                 val st = async { repository.fetchStores(config) }
-                Quadruple(s.await(), i.await(), p.await(), st.await())
-            }
+                val tg = async { repository.fetchStoreTags(config) }
+                val shopping = s.await()
+                val items = i.await()
+                val purchases = p.await()
+                val stores = st.await()
+                val tags = tg.await()
 
-            val anyCache = shopping.isFromCache || items.isFromCache || purchases.isFromCache || stores.isFromCache
-            val firstError = shopping.errorMessage ?: items.errorMessage ?: purchases.errorMessage ?: stores.errorMessage
+                val anyCache = shopping.isFromCache ||
+                    items.isFromCache ||
+                    purchases.isFromCache ||
+                    stores.isFromCache ||
+                    tags.isFromCache
+                val firstError = shopping.errorMessage
+                    ?: items.errorMessage
+                    ?: purchases.errorMessage
+                    ?: stores.errorMessage
+                    ?: tags.errorMessage
 
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    isFromCache = anyCache,
-                    errorMessage = firstError,
-                    shoppingItems = shopping.data,
-                    items = items.data,
-                    purchases = purchases.data,
-                    stores = stores.data,
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isFromCache = anyCache,
+                        errorMessage = firstError,
+                        shoppingItems = shopping.data,
+                        items = items.data,
+                        purchases = purchases.data,
+                        stores = stores.data,
+                        storeTags = tags.data,
+                    )
+                }
             }
         }
     }
@@ -156,6 +175,53 @@ class KaimonoViewModel(
         _uiState.update { it.copy(selectedStoreFilter = storeName) }
     }
 
+    fun createStoreTag(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        runMutation("店の種類「$cleaned」を追加しました") { config ->
+            repository.createStoreTag(config, StoreTagCreateRequest(name = cleaned))
+        }
+    }
+
+    fun deleteStoreTag(tagId: Int) {
+        runMutation("店の種類を削除しました") { config ->
+            repository.deleteStoreTag(config, tagId)
+        }
+    }
+
+    fun createStore(name: String, storeTags: List<String>, memo: String) {
+        runMutation("店舗を登録しました") { config ->
+            repository.createStore(
+                config,
+                StoreCreateRequest(
+                    name = name.trim(),
+                    memo = memo.trim(),
+                    storeTags = storeTags,
+                ),
+            )
+        }
+    }
+
+    fun updateStore(storeId: Int, name: String, storeTags: List<String>, memo: String) {
+        runMutation("店舗情報を更新しました") { config ->
+            repository.updateStore(
+                config,
+                storeId,
+                StoreUpdateRequest(
+                    name = name.trim(),
+                    memo = memo.trim(),
+                    storeTags = storeTags,
+                ),
+            )
+        }
+    }
+
+    fun deleteStore(storeId: Int) {
+        runMutation("店舗を削除しました") { config ->
+            repository.deleteStore(config, storeId)
+        }
+    }
+
     fun addShoppingItem(
         name: String?,
         itemId: Int?,
@@ -163,6 +229,7 @@ class KaimonoViewModel(
         targetStoreName: String?,
         priority: Int,
         note: String,
+        storeTags: List<String>? = null,
     ) {
         val cleanedStore = targetStoreName?.trim()?.takeIf { it.isNotEmpty() }
         val cleanedName = name?.trim()?.takeIf { it.isNotEmpty() }
@@ -174,6 +241,7 @@ class KaimonoViewModel(
                     name = cleanedName,
                     quantity = quantity.trim().ifEmpty { "1" },
                     targetStoreName = cleanedStore,
+                    storeTags = storeTags,
                     priority = priority,
                     note = note.trim(),
                 ),
@@ -230,6 +298,7 @@ class KaimonoViewModel(
         typicalCycleDays: Int?,
         defaultStoreName: String?,
         memo: String,
+        storeTags: List<String> = emptyList(),
     ) {
         runMutation("消耗品を登録しました") { config ->
             repository.createItem(
@@ -243,6 +312,7 @@ class KaimonoViewModel(
                     estimatedRunoutDate = estimatedRunoutDate?.trim()?.takeIf { it.isNotEmpty() },
                     typicalCycleDays = typicalCycleDays,
                     defaultStoreName = defaultStoreName?.trim()?.takeIf { it.isNotEmpty() },
+                    storeTags = storeTags,
                     memo = memo.trim(),
                 ),
             )
@@ -314,6 +384,7 @@ class KaimonoViewModel(
         typicalCycleDays: Int?,
         defaultStoreName: String?,
         memo: String,
+        storeTags: List<String>? = null,
     ) {
         runMutation("消耗品情報を更新しました", detailItemId = itemId) { config ->
             repository.updateItem(
@@ -327,6 +398,7 @@ class KaimonoViewModel(
                     estimatedRunoutDate = estimatedRunoutDate?.trim()?.takeIf { it.isNotEmpty() },
                     typicalCycleDays = typicalCycleDays,
                     defaultStoreName = defaultStoreName?.trim()?.takeIf { it.isNotEmpty() },
+                    storeTags = storeTags,
                     memo = memo.trim(),
                 ),
             )
@@ -483,10 +555,3 @@ class KaimonoViewModel(
             }
     }
 }
-
-private data class Quadruple<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D,
-)

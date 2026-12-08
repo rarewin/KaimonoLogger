@@ -95,4 +95,23 @@ class ApiModelsTest {
         assertEquals(1, detail.consumptionLogs.size)
         assertEquals(28, detail.consumptionLogs.first().durationDays)
     }
+
+    @Test
+    fun deserializeStoreWithStoreTags() {
+        val raw = """
+            {
+              "id": 3,
+              "name": "イオン",
+              "memo": "食品と日用品",
+              "store_tags": ["スーパー", "ドラッグストア"],
+              "created_at": "2026-12-08T10:00:00+09:00"
+            }
+        """.trimIndent()
+        val store = KaimonoJson.decodeFromString(
+            org.tirasweel.kaimonologger.data.model.StoreDto.serializer(),
+            raw,
+        )
+        assertEquals("イオン", store.name)
+        assertEquals(listOf("スーパー", "ドラッグストア"), store.storeTags)
+    }
 }
