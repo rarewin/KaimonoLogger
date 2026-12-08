@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.tirasweel.kaimonologger.data.ConnectionTestResult
+import org.tirasweel.kaimonologger.data.FontSizePreset
 import org.tirasweel.kaimonologger.data.HttpKaimonoApiClient
 import org.tirasweel.kaimonologger.data.KaimonoRepository
 import org.tirasweel.kaimonologger.data.LocalCacheStore
@@ -43,6 +44,7 @@ import java.io.File
 data class KaimonoUiState(
     val serverUrl: String = "",
     val apiToken: String = "",
+    val fontSizePreset: FontSizePreset = FontSizePreset.Compact,
     val isConfigured: Boolean = false,
     val isLoading: Boolean = false,
     val isFromCache: Boolean = false,
@@ -76,16 +78,23 @@ class KaimonoViewModel(
 
     init {
         val config = settingsStore.load()
+        val fontSizePreset = settingsStore.loadFontSizePreset()
         _uiState.update {
             it.copy(
                 serverUrl = config.baseUrl,
                 apiToken = config.apiToken,
+                fontSizePreset = fontSizePreset,
                 isConfigured = config.isConfigured,
             )
         }
         if (config.isConfigured) {
             refreshAll()
         }
+    }
+
+    fun setFontSizePreset(preset: FontSizePreset) {
+        settingsStore.saveFontSizePreset(preset)
+        _uiState.update { it.copy(fontSizePreset = preset) }
     }
 
     private fun currentConfig(): ServerConfig =

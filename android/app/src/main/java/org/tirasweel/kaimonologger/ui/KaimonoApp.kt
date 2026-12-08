@@ -44,6 +44,7 @@ import org.tirasweel.kaimonologger.ui.screens.HistoryScreen
 import org.tirasweel.kaimonologger.ui.screens.SettingsScreen
 import org.tirasweel.kaimonologger.ui.screens.ShoppingScreen
 import org.tirasweel.kaimonologger.ui.screens.StoreManagementScreen
+import org.tirasweel.kaimonologger.ui.theme.KaimonoTheme
 
 private const val DETAIL_ROUTE = "consumables/{itemId}"
 private const val STORE_MANAGEMENT_ROUTE = "settings/stores"
@@ -108,7 +109,8 @@ fun KaimonoApp() {
         }
     }
 
-    Scaffold(
+    KaimonoTheme(fontSizePreset = uiState.fontSizePreset) {
+        Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -283,11 +285,13 @@ fun KaimonoApp() {
                 SettingsScreen(
                     serverUrl = uiState.serverUrl,
                     apiToken = uiState.apiToken,
+                    fontSizePreset = uiState.fontSizePreset,
                     isConfigured = uiState.isConfigured,
                     storeCount = uiState.stores.size,
                     tagCount = uiState.storeTags.size,
                     isTestingConnection = uiState.isTestingConnection,
                     connectionTestResult = uiState.connectionTestResult,
+                    onSelectFontSizePreset = viewModel::setFontSizePreset,
                     onTestConnection = viewModel::testConnection,
                     onSave = viewModel::saveSettings,
                     onOpenStoreManagement = {
@@ -307,5 +311,6 @@ fun KaimonoApp() {
                 )
             }
         }
+    }
     }
 }

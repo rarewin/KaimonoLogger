@@ -20,11 +20,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,20 +37,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.ConnectionTestResult
+import org.tirasweel.kaimonologger.data.FontSizePreset
 
 @Composable
 fun SettingsScreen(
     serverUrl: String,
     apiToken: String,
+    fontSizePreset: FontSizePreset,
     isConfigured: Boolean,
     storeCount: Int,
     tagCount: Int,
     isTestingConnection: Boolean,
     connectionTestResult: ConnectionTestResult?,
+    onSelectFontSizePreset: (FontSizePreset) -> Unit,
     onTestConnection: (String, String) -> Unit,
     onSave: (String, String) -> Unit,
     onOpenStoreManagement: () -> Unit,
@@ -171,6 +177,41 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Text(
+            text = "表示設定（文字サイズ）",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FontSizePreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = fontSizePreset == preset,
+                    onClick = { onSelectFontSizePreset(preset) },
+                    label = { Text(preset.label) },
+                )
+            }
+        }
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "表示プレビュー: 洗濯洗剤（日用品）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "残り1/4 ・ 予想切れ日 2026-12-14 ・ 前回 ¥398 @ ドラッグストア",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         if (isConfigured) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

@@ -3,6 +3,23 @@ package org.tirasweel.kaimonologger.data
 import android.content.Context
 import android.content.SharedPreferences
 
+enum class FontSizePreset(
+    val key: String,
+    val label: String,
+    val scale: Float,
+) {
+    Small("small", "小", 0.82f),
+    Compact("compact", "やや小", 0.90f),
+    Standard("standard", "標準", 1.00f),
+    Large("large", "大", 1.12f),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): FontSizePreset =
+            entries.find { it.key == key } ?: Compact
+    }
+}
+
 data class ServerConfig(
     val baseUrl: String = "",
     val apiToken: String = "",
@@ -45,9 +62,19 @@ class SettingsStore(context: Context) {
         return normalized
     }
 
+    fun loadFontSizePreset(): FontSizePreset =
+        FontSizePreset.fromKey(prefs.getString(KEY_FONT_SIZE_PRESET, null))
+
+    fun saveFontSizePreset(preset: FontSizePreset) {
+        prefs.edit()
+            .putString(KEY_FONT_SIZE_PRESET, preset.key)
+            .apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "kaimono_settings"
         const val KEY_BASE_URL = "base_url"
         const val KEY_API_TOKEN = "api_token"
+        const val KEY_FONT_SIZE_PRESET = "font_size_preset"
     }
 }
