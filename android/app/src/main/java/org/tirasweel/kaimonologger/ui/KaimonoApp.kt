@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,8 +54,8 @@ import org.tirasweel.kaimonologger.ui.theme.KaimonoTheme
 
 private const val MAIN_TABS_ROUTE = "main"
 private const val DETAIL_ROUTE = "consumables/{itemId}"
-private const val STORE_MANAGEMENT_ROUTE = "settings/stores"
 private const val STORE_DETAIL_ROUTE = "stores/{storeId}"
+private const val SETTINGS_ROUTE = "settings"
 
 enum class AppDestination(
     val route: String,
@@ -62,15 +63,15 @@ enum class AppDestination(
 ) {
     Shopping("shopping", "買い物"),
     Consumables("consumables", "消耗品"),
+    Stores("stores", "店舗"),
     History("history", "履歴"),
-    Settings("settings", "設定"),
 }
 
 private fun AppDestination.icon(): ImageVector = when (this) {
     AppDestination.Shopping -> Icons.Default.ShoppingCart
     AppDestination.Consumables -> Icons.Default.Inventory2
+    AppDestination.Stores -> Icons.Default.Store
     AppDestination.History -> Icons.Default.History
-    AppDestination.Settings -> Icons.Default.Settings
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,9 +88,9 @@ fun KaimonoApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isDetailRoute = currentDestination?.route == DETAIL_ROUTE
-    val isStoreManageRoute = currentDestination?.route == STORE_MANAGEMENT_ROUTE
     val isStoreDetailRoute = currentDestination?.route == STORE_DETAIL_ROUTE
-    val isSubScreen = isDetailRoute || isStoreManageRoute || isStoreDetailRoute
+    val isSettingsRoute = currentDestination?.route == SETTINGS_ROUTE
+    val isSubScreen = isDetailRoute || isStoreDetailRoute || isSettingsRoute
     val activeDetailItemId = if (isDetailRoute) {
         navBackStackEntry?.arguments?.getInt("itemId")
     } else {
@@ -102,8 +103,7 @@ fun KaimonoApp() {
     }
     val activeTab = when {
         isDetailRoute -> AppDestination.Consumables
-        isStoreManageRoute -> AppDestination.Settings
-        isStoreDetailRoute -> AppDestination.Settings
+        isStoreDetailRoute -> AppDestination.Stores
         else -> AppDestination.entries[pagerState.currentPage]
     }
 
@@ -119,6 +119,12 @@ fun KaimonoApp() {
         }
         coroutineScope.launch {
             pagerState.animateScrollToPage(destination.ordinal)
+        }
+    }
+
+    val openSettings: () -> Unit = {
+        navController.navigate(SETTINGS_ROUTE) {
+            launchSingleTop = true
         }
     }
 
@@ -141,10 +147,10 @@ fun KaimonoApp() {
                                 ?.item
                                 ?.name ?: "消耗品詳細"
                         }
-                        isStoreManageRoute -> "店舗・店の種類を管理"
                         isStoreDetailRoute -> {
                             uiState.stores.find { it.id == activeStoreDetailId }?.name ?: "店舗の購入履歴"
                         }
+                        isSettingsRoute -> "設定"
                         else -> activeTab.label
                     }
                     Text(text = titleText)
@@ -160,7 +166,7 @@ fun KaimonoApp() {
                     }
                 },
                 actions = {
-                    if (uiState.isConfigured && (activeTab != AppDestination.Settings || isStoreManageRoute || isStoreDetailRoute)) {
+                    if (uiState.isConfigured && !isSettingsRoute) {
                         val busy = uiState.isLoading || uiState.isLoadingDetail || uiState.isLoadingStorePurchases
                         IconButton(
                             onClick = {
@@ -182,6 +188,14 @@ fun KaimonoApp() {
                             } else {
                                 Icon(Icons.Default.Refresh, contentDescription = "再読み込み")
                             }
+                        }
+                    }
+                    if (!isSubScreen) {
+                        IconButton(onClick = openSettings) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "設定",
+                            )
                         }
                     }
                 },
@@ -230,7 +244,7 @@ fun KaimonoApp() {
                                 stores = uiState.stores,
                                 storeTags = uiState.storeTags,
                                 selectedStoreFilter = uiState.shoppingStoreFilter,
-                                onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                                onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onToggleShowChecked = { viewModel.toggleShowChecked() },
                                 onSelectStoreFilter = viewModel::setShoppingStoreFilter,
@@ -254,7 +268,7 @@ fun KaimonoApp() {
                                 selectedStoreFilter = uiState.itemsStoreFilter,
                                 stores = uiState.stores,
                                 storeTags = uiState.storeTags,
-                                onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                                onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onSelectStatusFilter = viewModel::setStatusFilter,
                                 onSelectStoreFilter = viewModel::setItemsStoreFilter,
@@ -271,6 +285,25 @@ fun KaimonoApp() {
                                 onDeleteItem = viewModel::deleteItem,
                             )
                         }
+                        AppDestination.Stores -> {
+                            StoreManagementScreen(
+                                isConfigured = uiState.isConfigured,
+                                isFromCache = uiState.isFromCache,
+                                errorMessage = uiState.errorMessage,
+                                stores = uiState.stores,
+                                storeTags = uiState.storeTags,
+                                onOpenSettings = openSettings,
+                                onRetry = { viewModel.refreshAll() },
+                                onOpenStoreDetail = { storeId ->
+                                    navController.navigate("stores/$storeId")
+                                },
+                                onCreateTag = viewModel::createStoreTag,
+                                onDeleteTag = viewModel::deleteStoreTag,
+                                onCreateStore = viewModel::createStore,
+                                onUpdateStore = viewModel::updateStore,
+                                onDeleteStore = viewModel::deleteStore,
+                            )
+                        }
                         AppDestination.History -> {
                             HistoryScreen(
                                 isConfigured = uiState.isConfigured,
@@ -280,29 +313,11 @@ fun KaimonoApp() {
                                 selectedStoreFilter = uiState.selectedStoreFilter,
                                 consumables = uiState.items,
                                 stores = uiState.stores,
-                                onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                                onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onSelectStoreFilter = viewModel::setStoreFilter,
                                 onRecordPurchase = viewModel::recordPurchase,
                                 onDeletePurchase = viewModel::deletePurchase,
-                            )
-                        }
-                        AppDestination.Settings -> {
-                            SettingsScreen(
-                                serverUrl = uiState.serverUrl,
-                                apiToken = uiState.apiToken,
-                                fontSizePreset = uiState.fontSizePreset,
-                                isConfigured = uiState.isConfigured,
-                                storeCount = uiState.stores.size,
-                                tagCount = uiState.storeTags.size,
-                                isTestingConnection = uiState.isTestingConnection,
-                                connectionTestResult = uiState.connectionTestResult,
-                                onSelectFontSizePreset = viewModel::setFontSizePreset,
-                                onTestConnection = viewModel::testConnection,
-                                onSave = viewModel::saveSettings,
-                                onOpenStoreManagement = {
-                                    navController.navigate(STORE_MANAGEMENT_ROUTE)
-                                },
                             )
                         }
                     }
@@ -337,18 +352,16 @@ fun KaimonoApp() {
                     },
                 )
             }
-            composable(STORE_MANAGEMENT_ROUTE) {
-                StoreManagementScreen(
-                    stores = uiState.stores,
-                    storeTags = uiState.storeTags,
-                    onOpenStoreDetail = { storeId ->
-                        navController.navigate("stores/$storeId")
-                    },
-                    onCreateTag = viewModel::createStoreTag,
-                    onDeleteTag = viewModel::deleteStoreTag,
-                    onCreateStore = viewModel::createStore,
-                    onUpdateStore = viewModel::updateStore,
-                    onDeleteStore = viewModel::deleteStore,
+            composable(SETTINGS_ROUTE) {
+                SettingsScreen(
+                    serverUrl = uiState.serverUrl,
+                    apiToken = uiState.apiToken,
+                    fontSizePreset = uiState.fontSizePreset,
+                    isTestingConnection = uiState.isTestingConnection,
+                    connectionTestResult = uiState.connectionTestResult,
+                    onSelectFontSizePreset = viewModel::setFontSizePreset,
+                    onTestConnection = viewModel::testConnection,
+                    onSave = viewModel::saveSettings,
                 )
             }
             composable(
