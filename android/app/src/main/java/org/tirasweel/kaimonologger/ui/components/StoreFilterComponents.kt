@@ -98,7 +98,7 @@ fun StoreFilterBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FilterChip(
@@ -132,7 +132,7 @@ fun StoreFilterBar(
                 text = "「${selectedStore.name}」指定 ＋ ${selectedStore.storeTags.joinToString("・")} で買える項目を表示中",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp),
             )
         }
     }

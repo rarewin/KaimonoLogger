@@ -1,5 +1,6 @@
 package org.tirasweel.kaimonologger.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,18 +10,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -28,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
@@ -46,6 +54,7 @@ import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
+import org.tirasweel.kaimonologger.ui.components.StatusPill
 import org.tirasweel.kaimonologger.ui.components.StoreFilter
 import org.tirasweel.kaimonologger.ui.components.StoreFilterBar
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
@@ -146,7 +155,7 @@ fun ConsumablesScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("消耗品を検索（名前・カテゴリ・メモ）") },
+                placeholder = { Text("消耗品を検索（名前・カテゴリ・メモ）") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -158,15 +167,15 @@ fun ConsumablesScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChip(
                     selected = selectedStatusFilter == null,
@@ -197,12 +206,12 @@ fun ConsumablesScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 4.dp,
-                        bottom = 88.dp,
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 2.dp,
+                        bottom = 84.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     items(filteredItems, key = { it.id }) { item ->
                         ConsumableCard(
@@ -291,102 +300,155 @@ private fun ConsumableCard(
         ConsumableStatus.Archived -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Card(
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Surface(
         onClick = onOpenDetail,
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        tonalElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(
                         text = item.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (item.category.isNotBlank()) {
                         Text(
                             text = item.category,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    StatusPill(
+                        label = status.label,
+                        containerColor = badgeBg,
+                        contentColor = badgeFg,
+                    )
+                }
+
+                IconButton(
+                    onClick = onAddToShopping,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddShoppingCart,
+                        contentDescription = "買い物へ追加",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "メニュー",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("詳細を見る") },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenDetail()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("残量更新") },
+                            onClick = {
+                                menuExpanded = false
+                                onEditStock()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("購入記録") },
+                            onClick = {
+                                menuExpanded = false
+                                onRecordPurchase()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("削除", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
                         )
                     }
                 }
-                Badge(containerColor = badgeBg, contentColor = badgeFg) {
-                    Text(status.label)
-                }
             }
 
-            if (item.remainingNote.isNotBlank()) {
-                Text(
-                    text = "残量メモ: ${item.remainingNote}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            val scheduleParts = buildList {
-                if (!item.currentStartedAt.isNullOrBlank()) {
-                    add("使用中: ${item.currentStartedAt}〜")
-                }
-                if (!item.estimatedRunoutDate.isNullOrBlank()) {
-                    add("予想切れ日: ${item.estimatedRunoutDate}")
-                }
+            val statusMeta = buildList {
+                if (item.remainingNote.isNotBlank()) add(item.remainingNote)
+                if (!item.currentStartedAt.isNullOrBlank()) add("使用中 ${item.currentStartedAt}〜")
+                if (!item.estimatedRunoutDate.isNullOrBlank()) add("切れ予想 ${item.estimatedRunoutDate}")
                 if (item.averageCycleDays != null) {
-                    add("実績平均: ${item.averageCycleDays}日")
+                    add("平均${item.averageCycleDays}日")
                 } else if (item.typicalCycleDays != null) {
-                    add("目安: ${item.typicalCycleDays}日")
+                    add("目安${item.typicalCycleDays}日")
                 }
             }
-            if (scheduleParts.isNotEmpty()) {
+            if (statusMeta.isNotEmpty()) {
                 Text(
-                    text = scheduleParts.joinToString(" / "),
+                    text = statusMeta.joinToString(" ・ "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 6.dp),
                 )
             }
 
-            if (item.storeTags.isNotEmpty() || !item.defaultStoreName.isNullOrBlank()) {
-                val storeInfo = buildList {
-                    if (!item.defaultStoreName.isNullOrBlank()) add("定番店: ${item.defaultStoreName}")
-                    if (item.storeTags.isNotEmpty()) add("種類: ${item.storeTags.joinToString(", ")}")
-                }.joinToString(" / ")
+            val bottomMeta = buildList {
+                if (!item.lastPurchasedAt.isNullOrBlank()) {
+                    val priceText = item.lastPrice?.let { "¥$it" } ?: "-"
+                    val storeText = item.lastStoreName?.let { "@$it" } ?: ""
+                    add("前回 ${item.lastPurchasedAt} $priceText$storeText")
+                }
+                if (!item.defaultStoreName.isNullOrBlank()) add("定番:${item.defaultStoreName}")
+                if (item.storeTags.isNotEmpty()) add(item.storeTags.joinToString("/"))
+            }
+            if (bottomMeta.isNotEmpty()) {
                 Text(
-                    text = storeInfo,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = bottomMeta.joinToString(" ・ "),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 6.dp),
                 )
-            }
-
-            if (!item.lastPurchasedAt.isNullOrBlank()) {
-                val priceText = item.lastPrice?.let { "${it}円" } ?: "価格未記録"
-                val storeText = item.lastStoreName?.let { " @ $it" } ?: ""
-                Text(
-                    text = "前回購入: ${item.lastPurchasedAt} ($priceText$storeText)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TextButton(onClick = onOpenDetail) { Text("詳細") }
-                TextButton(onClick = onAddToShopping) { Text("買い物へ") }
-                TextButton(onClick = onEditStock) { Text("残量更新") }
-                TextButton(onClick = onRecordPurchase) { Text("購入記録") }
-                TextButton(onClick = onDelete) {
-                    Text("削除", color = MaterialTheme.colorScheme.error)
-                }
             }
         }
     }
