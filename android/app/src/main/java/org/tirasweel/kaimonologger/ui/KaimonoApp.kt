@@ -8,6 +8,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
@@ -28,11 +30,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -101,6 +106,9 @@ fun KaimonoApp() {
     } else {
         null
     }
+    val activeDetail = uiState.selectedItemDetail?.takeIf { it.item.id == activeDetailItemId }
+    var showDetailEditDialog by remember(activeDetailItemId) { mutableStateOf(false) }
+    var showDetailDeleteConfirm by remember(activeDetailItemId) { mutableStateOf(false) }
     val activeTab = when {
         isDetailRoute -> AppDestination.Consumables
         isStoreDetailRoute -> AppDestination.Stores
@@ -141,19 +149,18 @@ fun KaimonoApp() {
             TopAppBar(
                 title = {
                     val titleText = when {
-                        isDetailRoute -> {
-                            uiState.selectedItemDetail
-                                ?.takeIf { it.item.id == activeDetailItemId }
-                                ?.item
-                                ?.name ?: "消耗品詳細"
-                        }
+                        isDetailRoute -> activeDetail?.item?.name ?: "消耗品詳細"
                         isStoreDetailRoute -> {
                             uiState.stores.find { it.id == activeStoreDetailId }?.name ?: "店舗の購入履歴"
                         }
                         isSettingsRoute -> "設定"
                         else -> activeTab.label
                     }
-                    Text(text = titleText)
+                    Text(
+                        text = titleText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 navigationIcon = {
                     if (isSubScreen) {
@@ -166,6 +173,20 @@ fun KaimonoApp() {
                     }
                 },
                 actions = {
+                    if (isDetailRoute && activeDetail != null) {
+                        IconButton(onClick = { showDetailEditDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "消耗品を編集",
+                            )
+                        }
+                        IconButton(onClick = { showDetailDeleteConfirm = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "消耗品を削除",
+                            )
+                        }
+                    }
                     if (uiState.isConfigured && !isSettingsRoute) {
                         val busy = uiState.isLoading || uiState.isLoadingDetail || uiState.isLoadingStorePurchases
                         IconButton(
@@ -350,6 +371,10 @@ fun KaimonoApp() {
                         viewModel.deleteItem(deletedId)
                         navController.popBackStack()
                     },
+                    showEditDialog = showDetailEditDialog,
+                    onDismissEditDialog = { showDetailEditDialog = false },
+                    showDeleteConfirm = showDetailDeleteConfirm,
+                    onDismissDeleteConfirm = { showDetailDeleteConfirm = false },
                 )
             }
             composable(SETTINGS_ROUTE) {

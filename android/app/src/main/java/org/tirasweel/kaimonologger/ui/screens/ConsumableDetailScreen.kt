@@ -98,19 +98,21 @@ fun ConsumableDetailScreen(
     onDeletePurchase: (Int) -> Unit,
     onAddToShopping: (ItemDto) -> Unit,
     onDeleteItem: (Int) -> Unit,
+    showEditDialog: Boolean,
+    onDismissEditDialog: () -> Unit,
+    showDeleteConfirm: Boolean,
+    onDismissDeleteConfirm: () -> Unit,
 ) {
     LaunchedEffect(itemId) {
         onLoadDetail(itemId)
     }
 
-    var showEditDialog by remember { mutableStateOf(false) }
     var showStartDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
     var showManualLogDialog by remember { mutableStateOf(false) }
     var showPurchaseDialog by remember { mutableStateOf(false) }
     var deleteLogTarget by remember { mutableStateOf<ConsumptionLogDto?>(null) }
     var deletePurchaseTarget by remember { mutableStateOf<PurchaseDto?>(null) }
-    var showDeleteItemConfirm by remember { mutableStateOf(false) }
 
     if (detail == null && isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -255,12 +257,6 @@ fun ConsumableDetailScreen(
                         OutlinedButton(onClick = { onAddToShopping(item) }) {
                             Text("買い物へ")
                         }
-                        OutlinedButton(onClick = { showEditDialog = true }) {
-                            Text("編集")
-                        }
-                        TextButton(onClick = { showDeleteItemConfirm = true }) {
-                            Text("削除", color = MaterialTheme.colorScheme.error)
-                        }
                     }
                 }
             }
@@ -342,9 +338,9 @@ fun ConsumableDetailScreen(
             availableTags = storeTags.map { it.name },
             onConfirm = { name, cat, st, note, runout, cycle, store, memo, tags ->
                 onEditItem(item.id, name, cat, st, note, runout, cycle, store, memo, tags)
-                showEditDialog = false
+                onDismissEditDialog()
             },
-            onDismiss = { showEditDialog = false },
+            onDismiss = onDismissEditDialog,
         )
     }
 
@@ -417,15 +413,15 @@ fun ConsumableDetailScreen(
         )
     }
 
-    if (showDeleteItemConfirm) {
+    if (showDeleteConfirm) {
         ConfirmDeleteDialog(
             title = "消耗品の削除",
             message = "「${item.name}」を削除しますか？",
             onConfirm = {
-                showDeleteItemConfirm = false
+                onDismissDeleteConfirm()
                 onDeleteItem(item.id)
             },
-            onDismiss = { showDeleteItemConfirm = false },
+            onDismiss = onDismissDeleteConfirm,
         )
     }
 }
