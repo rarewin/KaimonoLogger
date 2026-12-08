@@ -1,7 +1,11 @@
 package org.tirasweel.kaimonologger.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
@@ -24,20 +28,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
 import org.tirasweel.kaimonologger.ui.screens.ConsumableDetailScreen
 import org.tirasweel.kaimonologger.ui.screens.ConsumablesScreen
 import org.tirasweel.kaimonologger.ui.screens.HistoryScreen
@@ -47,6 +51,7 @@ import org.tirasweel.kaimonologger.ui.screens.StoreDetailScreen
 import org.tirasweel.kaimonologger.ui.screens.StoreManagementScreen
 import org.tirasweel.kaimonologger.ui.theme.KaimonoTheme
 
+private const val MAIN_TABS_ROUTE = "main"
 private const val DETAIL_ROUTE = "consumables/{itemId}"
 private const val STORE_MANAGEMENT_ROUTE = "settings/stores"
 private const val STORE_DETAIL_ROUTE = "stores/{storeId}"
@@ -77,6 +82,8 @@ fun KaimonoApp() {
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { AppDestination.entries.size })
+    val coroutineScope = rememberCoroutineScope()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isDetailRoute = currentDestination?.route == DETAIL_ROUTE
@@ -93,13 +100,11 @@ fun KaimonoApp() {
     } else {
         null
     }
-    val activeTab = AppDestination.entries.find { dest ->
-        currentDestination?.hierarchy?.any { it.route == dest.route } == true
-    } ?: when {
+    val activeTab = when {
         isDetailRoute -> AppDestination.Consumables
         isStoreManageRoute -> AppDestination.Settings
         isStoreDetailRoute -> AppDestination.Settings
-        else -> AppDestination.Shopping
+        else -> AppDestination.entries[pagerState.currentPage]
     }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -109,12 +114,17 @@ fun KaimonoApp() {
     }
 
     val navigateToTab: (AppDestination) -> Unit = { destination ->
-        navController.navigate(destination.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
+        if (isSubScreen) {
+            navController.popBackStack(MAIN_TABS_ROUTE, inclusive = false)
+        }
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(destination.ordinal)
+        }
+    }
+
+    BackHandler(enabled = !isSubScreen && pagerState.currentPage != 0) {
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(0)
         }
     }
 
@@ -180,10 +190,8 @@ fun KaimonoApp() {
         bottomBar = {
             if (!isSubScreen) {
                 NavigationBar {
-                    AppDestination.entries.forEach { destination ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route == destination.route
-                        } == true
+                    AppDestination.entries.forEachIndexed { index, destination ->
+                        val selected = pagerState.currentPage == index
                         NavigationBarItem(
                             selected = selected,
                             onClick = { navigateToTab(destination) },
@@ -202,60 +210,103 @@ fun KaimonoApp() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = AppDestination.Shopping.route,
+            startDestination = MAIN_TABS_ROUTE,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(AppDestination.Shopping.route) {
-                ShoppingScreen(
-                    isConfigured = uiState.isConfigured,
-                    isFromCache = uiState.isFromCache,
-                    errorMessage = uiState.errorMessage,
-                    shoppingItems = uiState.shoppingItems,
-                    showChecked = uiState.showCheckedShopping,
-                    consumables = uiState.items,
-                    stores = uiState.stores,
-                    storeTags = uiState.storeTags,
-                    selectedStoreFilter = uiState.shoppingStoreFilter,
-                    onOpenSettings = { navigateToTab(AppDestination.Settings) },
-                    onRetry = { viewModel.refreshAll() },
-                    onToggleShowChecked = { viewModel.toggleShowChecked() },
-                    onSelectStoreFilter = viewModel::setShoppingStoreFilter,
-                    onOpenStoreDetail = { storeId ->
-                        navController.navigate("stores/$storeId")
-                    },
-                    onToggleItemChecked = { viewModel.toggleShoppingChecked(it) },
-                    onAddItem = viewModel::addShoppingItem,
-                    onDeleteItem = viewModel::deleteShoppingItem,
-                    onClearChecked = viewModel::clearCheckedShopping,
-                    onCheckoutChecked = viewModel::checkoutCheckedItems,
-                )
-            }
-            composable(AppDestination.Consumables.route) {
-                ConsumablesScreen(
-                    isConfigured = uiState.isConfigured,
-                    isFromCache = uiState.isFromCache,
-                    errorMessage = uiState.errorMessage,
-                    items = uiState.items,
-                    selectedStatusFilter = uiState.selectedStatusFilter,
-                    selectedStoreFilter = uiState.itemsStoreFilter,
-                    stores = uiState.stores,
-                    storeTags = uiState.storeTags,
-                    onOpenSettings = { navigateToTab(AppDestination.Settings) },
-                    onRetry = { viewModel.refreshAll() },
-                    onSelectStatusFilter = viewModel::setStatusFilter,
-                    onSelectStoreFilter = viewModel::setItemsStoreFilter,
-                    onOpenStoreDetail = { storeId ->
-                        navController.navigate("stores/$storeId")
-                    },
-                    onOpenDetail = { itemId ->
-                        navController.navigate("consumables/$itemId")
-                    },
-                    onCreateItem = viewModel::createItem,
-                    onUpdateStock = viewModel::updateItemStock,
-                    onAddToShopping = viewModel::addConsumableToShopping,
-                    onRecordPurchase = viewModel::recordPurchase,
-                    onDeleteItem = viewModel::deleteItem,
-                )
+            composable(MAIN_TABS_ROUTE) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    when (AppDestination.entries[page]) {
+                        AppDestination.Shopping -> {
+                            ShoppingScreen(
+                                isConfigured = uiState.isConfigured,
+                                isFromCache = uiState.isFromCache,
+                                errorMessage = uiState.errorMessage,
+                                shoppingItems = uiState.shoppingItems,
+                                showChecked = uiState.showCheckedShopping,
+                                consumables = uiState.items,
+                                stores = uiState.stores,
+                                storeTags = uiState.storeTags,
+                                selectedStoreFilter = uiState.shoppingStoreFilter,
+                                onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                                onRetry = { viewModel.refreshAll() },
+                                onToggleShowChecked = { viewModel.toggleShowChecked() },
+                                onSelectStoreFilter = viewModel::setShoppingStoreFilter,
+                                onOpenStoreDetail = { storeId ->
+                                    navController.navigate("stores/$storeId")
+                                },
+                                onToggleItemChecked = { viewModel.toggleShoppingChecked(it) },
+                                onAddItem = viewModel::addShoppingItem,
+                                onDeleteItem = viewModel::deleteShoppingItem,
+                                onClearChecked = viewModel::clearCheckedShopping,
+                                onCheckoutChecked = viewModel::checkoutCheckedItems,
+                            )
+                        }
+                        AppDestination.Consumables -> {
+                            ConsumablesScreen(
+                                isConfigured = uiState.isConfigured,
+                                isFromCache = uiState.isFromCache,
+                                errorMessage = uiState.errorMessage,
+                                items = uiState.items,
+                                selectedStatusFilter = uiState.selectedStatusFilter,
+                                selectedStoreFilter = uiState.itemsStoreFilter,
+                                stores = uiState.stores,
+                                storeTags = uiState.storeTags,
+                                onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                                onRetry = { viewModel.refreshAll() },
+                                onSelectStatusFilter = viewModel::setStatusFilter,
+                                onSelectStoreFilter = viewModel::setItemsStoreFilter,
+                                onOpenStoreDetail = { storeId ->
+                                    navController.navigate("stores/$storeId")
+                                },
+                                onOpenDetail = { itemId ->
+                                    navController.navigate("consumables/$itemId")
+                                },
+                                onCreateItem = viewModel::createItem,
+                                onUpdateStock = viewModel::updateItemStock,
+                                onAddToShopping = viewModel::addConsumableToShopping,
+                                onRecordPurchase = viewModel::recordPurchase,
+                                onDeleteItem = viewModel::deleteItem,
+                            )
+                        }
+                        AppDestination.History -> {
+                            HistoryScreen(
+                                isConfigured = uiState.isConfigured,
+                                isFromCache = uiState.isFromCache,
+                                errorMessage = uiState.errorMessage,
+                                purchases = uiState.purchases,
+                                selectedStoreFilter = uiState.selectedStoreFilter,
+                                consumables = uiState.items,
+                                stores = uiState.stores,
+                                onOpenSettings = { navigateToTab(AppDestination.Settings) },
+                                onRetry = { viewModel.refreshAll() },
+                                onSelectStoreFilter = viewModel::setStoreFilter,
+                                onRecordPurchase = viewModel::recordPurchase,
+                                onDeletePurchase = viewModel::deletePurchase,
+                            )
+                        }
+                        AppDestination.Settings -> {
+                            SettingsScreen(
+                                serverUrl = uiState.serverUrl,
+                                apiToken = uiState.apiToken,
+                                fontSizePreset = uiState.fontSizePreset,
+                                isConfigured = uiState.isConfigured,
+                                storeCount = uiState.stores.size,
+                                tagCount = uiState.storeTags.size,
+                                isTestingConnection = uiState.isTestingConnection,
+                                connectionTestResult = uiState.connectionTestResult,
+                                onSelectFontSizePreset = viewModel::setFontSizePreset,
+                                onTestConnection = viewModel::testConnection,
+                                onSave = viewModel::saveSettings,
+                                onOpenStoreManagement = {
+                                    navController.navigate(STORE_MANAGEMENT_ROUTE)
+                                },
+                            )
+                        }
+                    }
+                }
             }
             composable(
                 route = DETAIL_ROUTE,
@@ -283,40 +334,6 @@ fun KaimonoApp() {
                     onDeleteItem = { deletedId ->
                         viewModel.deleteItem(deletedId)
                         navController.popBackStack()
-                    },
-                )
-            }
-            composable(AppDestination.History.route) {
-                HistoryScreen(
-                    isConfigured = uiState.isConfigured,
-                    isFromCache = uiState.isFromCache,
-                    errorMessage = uiState.errorMessage,
-                    purchases = uiState.purchases,
-                    selectedStoreFilter = uiState.selectedStoreFilter,
-                    consumables = uiState.items,
-                    stores = uiState.stores,
-                    onOpenSettings = { navigateToTab(AppDestination.Settings) },
-                    onRetry = { viewModel.refreshAll() },
-                    onSelectStoreFilter = viewModel::setStoreFilter,
-                    onRecordPurchase = viewModel::recordPurchase,
-                    onDeletePurchase = viewModel::deletePurchase,
-                )
-            }
-            composable(AppDestination.Settings.route) {
-                SettingsScreen(
-                    serverUrl = uiState.serverUrl,
-                    apiToken = uiState.apiToken,
-                    fontSizePreset = uiState.fontSizePreset,
-                    isConfigured = uiState.isConfigured,
-                    storeCount = uiState.stores.size,
-                    tagCount = uiState.storeTags.size,
-                    isTestingConnection = uiState.isTestingConnection,
-                    connectionTestResult = uiState.connectionTestResult,
-                    onSelectFontSizePreset = viewModel::setFontSizePreset,
-                    onTestConnection = viewModel::testConnection,
-                    onSave = viewModel::saveSettings,
-                    onOpenStoreManagement = {
-                        navController.navigate(STORE_MANAGEMENT_ROUTE)
                     },
                 )
             }
