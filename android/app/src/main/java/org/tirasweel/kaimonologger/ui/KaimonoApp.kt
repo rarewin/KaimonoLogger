@@ -43,11 +43,13 @@ import org.tirasweel.kaimonologger.ui.screens.ConsumablesScreen
 import org.tirasweel.kaimonologger.ui.screens.HistoryScreen
 import org.tirasweel.kaimonologger.ui.screens.SettingsScreen
 import org.tirasweel.kaimonologger.ui.screens.ShoppingScreen
+import org.tirasweel.kaimonologger.ui.screens.StoreDetailScreen
 import org.tirasweel.kaimonologger.ui.screens.StoreManagementScreen
 import org.tirasweel.kaimonologger.ui.theme.KaimonoTheme
 
 private const val DETAIL_ROUTE = "consumables/{itemId}"
 private const val STORE_MANAGEMENT_ROUTE = "settings/stores"
+private const val STORE_DETAIL_ROUTE = "stores/{storeId}"
 
 enum class AppDestination(
     val route: String,
@@ -79,9 +81,15 @@ fun KaimonoApp() {
     val currentDestination = navBackStackEntry?.destination
     val isDetailRoute = currentDestination?.route == DETAIL_ROUTE
     val isStoreManageRoute = currentDestination?.route == STORE_MANAGEMENT_ROUTE
-    val isSubScreen = isDetailRoute || isStoreManageRoute
+    val isStoreDetailRoute = currentDestination?.route == STORE_DETAIL_ROUTE
+    val isSubScreen = isDetailRoute || isStoreManageRoute || isStoreDetailRoute
     val activeDetailItemId = if (isDetailRoute) {
         navBackStackEntry?.arguments?.getInt("itemId")
+    } else {
+        null
+    }
+    val activeStoreDetailId = if (isStoreDetailRoute) {
+        navBackStackEntry?.arguments?.getInt("storeId")
     } else {
         null
     }
@@ -90,6 +98,7 @@ fun KaimonoApp() {
     } ?: when {
         isDetailRoute -> AppDestination.Consumables
         isStoreManageRoute -> AppDestination.Settings
+        isStoreDetailRoute -> AppDestination.Settings
         else -> AppDestination.Shopping
     }
 
@@ -123,6 +132,9 @@ fun KaimonoApp() {
                                 ?.name ?: "消耗品詳細"
                         }
                         isStoreManageRoute -> "店舗・店の種類を管理"
+                        isStoreDetailRoute -> {
+                            uiState.stores.find { it.id == activeStoreDetailId }?.name ?: "店舗の購入履歴"
+                        }
                         else -> activeTab.label
                     }
                     Text(text = titleText)
@@ -138,13 +150,16 @@ fun KaimonoApp() {
                     }
                 },
                 actions = {
-                    if (uiState.isConfigured && (activeTab != AppDestination.Settings || isStoreManageRoute)) {
-                        val busy = uiState.isLoading || uiState.isLoadingDetail
+                    if (uiState.isConfigured && (activeTab != AppDestination.Settings || isStoreManageRoute || isStoreDetailRoute)) {
+                        val busy = uiState.isLoading || uiState.isLoadingDetail || uiState.isLoadingStorePurchases
                         IconButton(
                             onClick = {
                                 viewModel.refreshAll()
                                 if (activeDetailItemId != null) {
                                     viewModel.loadItemDetail(activeDetailItemId)
+                                }
+                                if (activeStoreDetailId != null) {
+                                    viewModel.loadStorePurchases(activeStoreDetailId)
                                 }
                             },
                             enabled = !busy,
@@ -205,6 +220,9 @@ fun KaimonoApp() {
                     onRetry = { viewModel.refreshAll() },
                     onToggleShowChecked = { viewModel.toggleShowChecked() },
                     onSelectStoreFilter = viewModel::setShoppingStoreFilter,
+                    onOpenStoreDetail = { storeId ->
+                        navController.navigate("stores/$storeId")
+                    },
                     onToggleItemChecked = { viewModel.toggleShoppingChecked(it) },
                     onAddItem = viewModel::addShoppingItem,
                     onDeleteItem = viewModel::deleteShoppingItem,
@@ -226,6 +244,9 @@ fun KaimonoApp() {
                     onRetry = { viewModel.refreshAll() },
                     onSelectStatusFilter = viewModel::setStatusFilter,
                     onSelectStoreFilter = viewModel::setItemsStoreFilter,
+                    onOpenStoreDetail = { storeId ->
+                        navController.navigate("stores/$storeId")
+                    },
                     onOpenDetail = { itemId ->
                         navController.navigate("consumables/$itemId")
                     },
@@ -303,11 +324,40 @@ fun KaimonoApp() {
                 StoreManagementScreen(
                     stores = uiState.stores,
                     storeTags = uiState.storeTags,
+                    onOpenStoreDetail = { storeId ->
+                        navController.navigate("stores/$storeId")
+                    },
                     onCreateTag = viewModel::createStoreTag,
                     onDeleteTag = viewModel::deleteStoreTag,
                     onCreateStore = viewModel::createStore,
                     onUpdateStore = viewModel::updateStore,
                     onDeleteStore = viewModel::deleteStore,
+                )
+            }
+            composable(
+                route = STORE_DETAIL_ROUTE,
+                arguments = listOf(navArgument("storeId") { type = NavType.IntType }),
+            ) { backStackEntry ->
+                val storeId = backStackEntry.arguments?.getInt("storeId") ?: return@composable
+                StoreDetailScreen(
+                    storeId = storeId,
+                    store = uiState.stores.find { it.id == storeId },
+                    purchases = if (uiState.selectedStorePurchasesStoreId == storeId) {
+                        uiState.selectedStorePurchases
+                    } else {
+                        emptyList()
+                    },
+                    isLoading = uiState.isLoadingStorePurchases,
+                    isFromCache = uiState.storePurchasesIsFromCache,
+                    errorMessage = uiState.storePurchasesErrorMessage,
+                    consumables = uiState.items,
+                    stores = uiState.stores,
+                    onLoadPurchases = viewModel::loadStorePurchases,
+                    onOpenItemDetail = { itemId ->
+                        navController.navigate("consumables/$itemId")
+                    },
+                    onRecordPurchase = viewModel::recordPurchase,
+                    onDeletePurchase = viewModel::deletePurchase,
                 )
             }
         }

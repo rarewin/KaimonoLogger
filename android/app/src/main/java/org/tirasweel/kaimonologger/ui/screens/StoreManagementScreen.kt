@@ -45,6 +45,7 @@ import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 fun StoreManagementScreen(
     stores: List<StoreDto>,
     storeTags: List<StoreTagDto>,
+    onOpenStoreDetail: (Int) -> Unit,
     onCreateTag: (String) -> Unit,
     onDeleteTag: (Int) -> Unit,
     onCreateStore: (name: String, storeTags: List<String>, memo: String) -> Unit,
@@ -160,6 +161,7 @@ fun StoreManagementScreen(
                 items(stores, key = { it.id }) { store ->
                     StoreManageCard(
                         store = store,
+                        onOpenDetail = { onOpenStoreDetail(store.id) },
                         onEdit = { editStoreTarget = store },
                         onDelete = { deleteStoreTarget = store },
                     )
@@ -226,10 +228,14 @@ fun StoreManagementScreen(
 @Composable
 private fun StoreManageCard(
     store: StoreDto,
+    onOpenDetail: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onOpenDetail,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

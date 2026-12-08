@@ -83,6 +83,7 @@ fun ShoppingScreen(
     onRetry: () -> Unit,
     onToggleShowChecked: () -> Unit,
     onSelectStoreFilter: (StoreFilter) -> Unit,
+    onOpenStoreDetail: (Int) -> Unit,
     onToggleItemChecked: (ShoppingItemDto) -> Unit,
     onAddItem: (
         name: String?,
@@ -138,6 +139,7 @@ fun ShoppingScreen(
                 storeTags = storeTags,
                 selectedFilter = selectedStoreFilter,
                 onSelectFilter = onSelectStoreFilter,
+                onOpenStoreDetail = onOpenStoreDetail,
             )
 
             Row(

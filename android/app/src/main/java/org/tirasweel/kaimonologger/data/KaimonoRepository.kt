@@ -114,6 +114,16 @@ class KaimonoRepository(
             loadCache = cache::loadPurchases,
         )
 
+    suspend fun fetchPurchasesByStore(config: ServerConfig, storeId: Int): CachedResult<List<PurchaseDto>> =
+        fetchWithCache(
+            remote = { api.listPurchases(config, limit = 200, storeId = storeId) },
+            saveCache = { purchases -> cache.saveStorePurchases(storeId, purchases) },
+            loadCache = {
+                cache.loadStorePurchases(storeId)
+                    ?: cache.loadPurchases()?.filter { it.storeId == storeId }
+            },
+        )
+
     suspend fun fetchStores(config: ServerConfig): CachedResult<List<StoreDto>> =
         fetchWithCache(
             remote = { api.listStores(config) },

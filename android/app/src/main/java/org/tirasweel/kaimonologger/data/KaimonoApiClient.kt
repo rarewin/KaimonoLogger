@@ -82,7 +82,11 @@ interface KaimonoApi {
     ): List<PurchaseDto>
 
     suspend fun clearCheckedShopping(config: ServerConfig): ClearCheckedResponse
-    suspend fun listPurchases(config: ServerConfig, limit: Int = 100): List<PurchaseDto>
+    suspend fun listPurchases(
+        config: ServerConfig,
+        limit: Int = 100,
+        storeId: Int? = null,
+    ): List<PurchaseDto>
     suspend fun createPurchase(config: ServerConfig, req: PurchaseCreateRequest): PurchaseDto
     suspend fun deletePurchase(config: ServerConfig, purchaseId: Int)
 }
@@ -299,13 +303,24 @@ class HttpKaimonoApiClient(
             responseDeserializer = ClearCheckedResponse.serializer(),
         )
 
-    override suspend fun listPurchases(config: ServerConfig, limit: Int): List<PurchaseDto> =
-        get(
+    override suspend fun listPurchases(
+        config: ServerConfig,
+        limit: Int,
+        storeId: Int?,
+    ): List<PurchaseDto> {
+        val query = buildMap {
+            put("limit", limit.toString())
+            if (storeId != null) {
+                put("store_id", storeId.toString())
+            }
+        }
+        return get(
             config,
             "/api/purchases",
             ListSerializer(PurchaseDto.serializer()),
-            query = mapOf("limit" to limit.toString()),
+            query = query,
         )
+    }
 
     override suspend fun createPurchase(
         config: ServerConfig,

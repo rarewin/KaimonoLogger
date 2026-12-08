@@ -62,6 +62,11 @@ data class KaimonoUiState(
     val isLoadingDetail: Boolean = false,
     val detailErrorMessage: String? = null,
     val detailIsFromCache: Boolean = false,
+    val selectedStorePurchasesStoreId: Int? = null,
+    val selectedStorePurchases: List<PurchaseDto> = emptyList(),
+    val isLoadingStorePurchases: Boolean = false,
+    val storePurchasesIsFromCache: Boolean = false,
+    val storePurchasesErrorMessage: String? = null,
     val purchases: List<PurchaseDto> = emptyList(),
     val selectedStoreFilter: String? = null,
     val stores: List<StoreDto> = emptyList(),
@@ -237,8 +242,47 @@ class KaimonoViewModel(
     }
 
     fun deleteStore(storeId: Int) {
+        if (_uiState.value.selectedStorePurchasesStoreId == storeId) {
+            _uiState.update {
+                it.copy(
+                    selectedStorePurchasesStoreId = null,
+                    selectedStorePurchases = emptyList(),
+                    storePurchasesErrorMessage = null,
+                    storePurchasesIsFromCache = false,
+                )
+            }
+        }
         runMutation("店舗を削除しました") { config ->
             repository.deleteStore(config, storeId)
+        }
+    }
+
+    fun loadStorePurchases(storeId: Int) {
+        val config = currentConfig()
+        if (!config.isConfigured) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoadingStorePurchases = true,
+                    storePurchasesErrorMessage = null,
+                    selectedStorePurchasesStoreId = storeId,
+                    selectedStorePurchases = if (it.selectedStorePurchasesStoreId == storeId) {
+                        it.selectedStorePurchases
+                    } else {
+                        emptyList()
+                    },
+                )
+            }
+            val result = repository.fetchPurchasesByStore(config, storeId)
+            _uiState.update {
+                it.copy(
+                    isLoadingStorePurchases = false,
+                    selectedStorePurchasesStoreId = storeId,
+                    selectedStorePurchases = result.data,
+                    storePurchasesIsFromCache = result.isFromCache,
+                    storePurchasesErrorMessage = result.errorMessage,
+                )
+            }
         }
     }
 
@@ -550,6 +594,10 @@ class KaimonoViewModel(
                 val targetDetailId = detailItemId ?: _uiState.value.selectedItemDetail?.item?.id
                 if (refreshDetail && targetDetailId != null) {
                     loadItemDetail(targetDetailId)
+                }
+                val targetStoreId = _uiState.value.selectedStorePurchasesStoreId
+                if (targetStoreId != null) {
+                    loadStorePurchases(targetStoreId)
                 }
             } catch (e: Exception) {
                 _uiState.update {

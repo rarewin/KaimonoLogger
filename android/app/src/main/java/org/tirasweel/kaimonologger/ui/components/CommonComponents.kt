@@ -317,6 +317,7 @@ fun RecordPurchaseDialog(
     initialItem: ItemDto?,
     consumables: List<ItemDto>,
     stores: List<StoreDto>,
+    initialStoreName: String? = null,
     onConfirm: (
         itemId: Int?,
         itemName: String?,
@@ -334,7 +335,9 @@ fun RecordPurchaseDialog(
     var purchasedAt by remember { mutableStateOf(LocalDate.now().toString()) }
     var priceText by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("1") }
-    var storeName by remember { mutableStateOf(initialItem?.defaultStoreName.orEmpty()) }
+    var storeName by remember {
+        mutableStateOf(initialItem?.defaultStoreName ?: initialStoreName.orEmpty())
+    }
     var note by remember { mutableStateOf("") }
     var restockItem by remember { mutableStateOf(true) }
 

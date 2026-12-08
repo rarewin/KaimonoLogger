@@ -77,6 +77,7 @@ fun ConsumablesScreen(
     onRetry: () -> Unit,
     onSelectStatusFilter: (String?) -> Unit,
     onSelectStoreFilter: (StoreFilter) -> Unit,
+    onOpenStoreDetail: (Int) -> Unit,
     onOpenDetail: (Int) -> Unit,
     onCreateItem: (
         name: String,
@@ -150,6 +151,7 @@ fun ConsumablesScreen(
                 storeTags = storeTags,
                 selectedFilter = selectedStoreFilter,
                 onSelectFilter = onSelectStoreFilter,
+                onOpenStoreDetail = onOpenStoreDetail,
             )
 
             OutlinedTextField(

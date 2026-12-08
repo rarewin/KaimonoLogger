@@ -48,6 +48,12 @@ class LocalCacheStore(private val cacheDir: File) {
     fun loadItemDetail(itemId: Int): ItemDetailDto? =
         readJson("item_detail_$itemId.json", ItemDetailDto.serializer())
 
+    fun saveStorePurchases(storeId: Int, purchases: List<PurchaseDto>) =
+        writeJson("store_purchases_$storeId.json", ListSerializer(PurchaseDto.serializer()), purchases)
+
+    fun loadStorePurchases(storeId: Int): List<PurchaseDto>? =
+        readJson("store_purchases_$storeId.json", ListSerializer(PurchaseDto.serializer()))
+
     private fun <T> writeJson(fileName: String, serializer: KSerializer<T>, data: T) {
         if (!cacheDir.exists()) {
             cacheDir.mkdirs()

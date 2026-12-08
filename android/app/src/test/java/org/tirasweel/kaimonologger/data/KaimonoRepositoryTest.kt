@@ -35,6 +35,10 @@ private class FakeKaimonoApi : KaimonoApi {
     var authFailure = false
     var shopping: List<ShoppingItemDto> = emptyList()
     var itemDetail: ItemDetailDto? = null
+    var purchases: List<PurchaseDto> = emptyList()
+    var purchasesByStore: Map<Int, List<PurchaseDto>> = emptyMap()
+    var lastPurchasesStoreId: Int? = null
+    var lastPurchasesLimit: Int? = null
     var stores: List<StoreDto> = listOf(
         StoreDto(id = 1, name = "スーパーA", createdAt = "2026-12-01T00:00:00+09:00"),
     )
@@ -83,7 +87,20 @@ private class FakeKaimonoApi : KaimonoApi {
     override suspend fun deleteShoppingItem(config: ServerConfig, shoppingId: Int) = Unit
     override suspend fun checkoutShopping(config: ServerConfig, req: ShoppingCheckoutRequest): List<PurchaseDto> = emptyList()
     override suspend fun clearCheckedShopping(config: ServerConfig): ClearCheckedResponse = ClearCheckedResponse(0)
-    override suspend fun listPurchases(config: ServerConfig, limit: Int): List<PurchaseDto> = emptyList()
+    override suspend fun listPurchases(
+        config: ServerConfig,
+        limit: Int,
+        storeId: Int?,
+    ): List<PurchaseDto> {
+        if (shouldFailNetwork) throw ApiException(null, "サーバに接続できません")
+        lastPurchasesLimit = limit
+        lastPurchasesStoreId = storeId
+        return if (storeId != null) {
+            purchasesByStore[storeId].orEmpty()
+        } else {
+            purchases
+        }
+    }
     override suspend fun createPurchase(config: ServerConfig, req: PurchaseCreateRequest): PurchaseDto = error("unused")
     override suspend fun deletePurchase(config: ServerConfig, purchaseId: Int) = Unit
 }
@@ -170,5 +187,35 @@ class KaimonoRepositoryTest {
         val offline = repo.fetchItemDetail(config, 7)
         assertTrue(offline.isFromCache)
         assertEquals("歯磨き粉", offline.data?.item?.name)
+    }
+
+    @Test
+    fun fetchPurchasesByStoreUsesStoreFilterCachesAndFallsBackOffline() = runTest {
+        val storePurchase = PurchaseDto(
+            id = 101,
+            itemId = 5,
+            itemName = "台所用洗剤",
+            purchasedAt = "2026-12-08",
+            price = 298,
+            quantity = "1",
+            storeId = 1,
+            storeName = "スーパーA",
+            createdAt = "2026-12-08T10:00:00+09:00",
+        )
+        val api = FakeKaimonoApi().apply {
+            purchasesByStore = mapOf(1 to listOf(storePurchase))
+        }
+        val repo = KaimonoRepository(api, LocalCacheStore(tempFolder.newFolder("cache4")))
+
+        val online = repo.fetchPurchasesByStore(config, 1)
+        assertFalse(online.isFromCache)
+        assertEquals(1, api.lastPurchasesStoreId)
+        assertEquals(200, api.lastPurchasesLimit)
+        assertEquals(listOf(storePurchase), online.data)
+
+        api.shouldFailNetwork = true
+        val offline = repo.fetchPurchasesByStore(config, 1)
+        assertTrue(offline.isFromCache)
+        assertEquals(listOf(storePurchase), offline.data)
     }
 }
