@@ -254,3 +254,84 @@ def test_consumption_logs_and_item_detail(tmp_path: Path) -> None:
         del_res = client.delete(f"/api/items/consumption-logs/{manual_id}")
         assert del_res.status_code == 204
         assert len(client.get(f"/api/items/{item_id}/consumption-logs").json()) == 1
+
+
+def test_store_tags_and_store_attribute_filtering(tmp_path: Path) -> None:
+    with _make_client(tmp_path) as client:
+        # Initial tags + custom tag creation/deletion
+        tags = client.get("/api/stores/tags").json()
+        assert any(t["name"] == "ドラッグストア" for t in tags)
+        custom_tag = client.post("/api/stores/tags", json={"name": "業務スーパー"}).json()
+        assert custom_tag["name"] == "業務スーパー"
+
+        # Register stores with type tags
+        matsukiyo = client.post(
+            "/api/stores",
+            json={"name": "マツキヨ", "store_tags": ["ドラッグストア"]},
+        ).json()
+        cainz = client.post(
+            "/api/stores",
+            json={"name": "カインズ", "store_tags": ["ホームセンター"]},
+        ).json()
+        assert matsukiyo["store_tags"] == ["ドラッグストア"]
+
+        # Item 1: generic item buyable at supermarket / drugstore / home center (no specific store)
+        detergent = client.post(
+            "/api/items",
+            json={
+                "name": "洗濯洗剤",
+                "store_tags": ["スーパー", "ドラッグストア", "ホームセンター"],
+            },
+        ).json()
+        # Item 2: specific store Matsukiyo (no explicit item tags)
+        eyedrops = client.post(
+            "/api/items",
+            json={
+                "name": "いつもの目薬",
+                "default_store_id": matsukiyo["id"],
+            },
+        ).json()
+        # Item 3: specific store Cainz even though it also has drugstore tag
+        pet_sheet = client.post(
+            "/api/items",
+            json={
+                "name": "ペットシート",
+                "default_store_id": cainz["id"],
+                "store_tags": ["ドラッグストア", "ホームセンター"],
+            },
+        ).json()
+        assert set(detergent["store_tags"]) == {"スーパー", "ドラッグストア", "ホームセンター"}
+
+        # Filter items by specific store Matsukiyo -> Matsukiyo-specific + generic drugstore items
+        items_at_matsukiyo = client.get(
+            "/api/items",
+            params={"store_id": matsukiyo["id"]},
+        ).json()
+        assert {i["name"] for i in items_at_matsukiyo} == {"洗濯洗剤", "いつもの目薬"}
+        assert pet_sheet["name"] not in {i["name"] for i in items_at_matsukiyo}
+
+        # Filter items by tag "ドラッグストア" -> items with tag OR store having that tag
+        items_drugstore = client.get("/api/items", params={"store_tag": "ドラッグストア"}).json()
+        assert {i["name"] for i in items_drugstore} == {
+            "洗濯洗剤",
+            "いつもの目薬",
+            "ペットシート",
+        }
+
+        # Shopping list inherits store_tags when linked to item
+        s_detergent = client.post(
+            "/api/shopping",
+            json={"item_id": detergent["id"]},
+        ).json()
+        assert set(s_detergent["store_tags"]) == {"スーパー", "ドラッグストア", "ホームセンター"}
+        client.post("/api/shopping", json={"item_id": eyedrops["id"]})
+        client.post("/api/shopping", json={"item_id": pet_sheet["id"]})
+
+        shopping_at_matsukiyo = client.get(
+            "/api/shopping",
+            params={"store_name": "マツキヨ"},
+        ).json()
+        assert {s["name"] for s in shopping_at_matsukiyo} == {"洗濯洗剤", "いつもの目薬"}
+
+        del_tag = client.delete(f"/api/stores/tags/{custom_tag['id']}")
+        assert del_tag.status_code == 204

@@ -36,9 +36,18 @@ class ClearCheckedResponse(BaseModel):
 def list_shopping_endpoint(
     db: DbDep,
     include_checked: Annotated[bool, Query()] = False,
+    store_id: Annotated[int | None, Query()] = None,
+    store_name: Annotated[str | None, Query()] = None,
+    store_tag: Annotated[str | None, Query()] = None,
 ) -> list[ShoppingItemResponse]:
     """List shopping list entries."""
-    return shopping_service.list_shopping_items(db, include_checked=include_checked)
+    return shopping_service.list_shopping_items(
+        db,
+        include_checked=include_checked,
+        store_id=store_id,
+        store_name=store_name,
+        store_tag=store_tag,
+    )
 
 
 @router.post("", response_model=ShoppingItemResponse, status_code=status.HTTP_201_CREATED)

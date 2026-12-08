@@ -96,6 +96,8 @@ async def test_mcp_auth_and_tool_workflow(tmp_path: Path) -> None:
                 "finish_using_consumable",
                 "record_consumption_log",
                 "list_stores",
+                "list_store_tags",
+                "upsert_store",
                 "get_db_schema",
                 "query_readonly_sql",
             }.issubset(tool_names)
@@ -223,3 +225,39 @@ async def test_mcp_auth_and_tool_workflow(tmp_path: Path) -> None:
             assert detail_data["item"]["average_cycle_days"] == 20
             assert len(detail_data["purchases"]) == 1
             assert len(detail_data["consumption_logs"]) == 1
+
+            store_res = await _mcp_rpc(
+                client,
+                "tools/call",
+                {
+                    "name": "upsert_store",
+                    "arguments": {"name": "イオン", "store_tags": ["スーパー", "ドラッグストア"]},
+                },
+                req_id=10,
+                headers=auth,
+            )
+            assert store_res.status_code == 200
+            tags_res = await _mcp_rpc(
+                client,
+                "tools/call",
+                {"name": "list_store_tags", "arguments": {}},
+                req_id=11,
+                headers=auth,
+            )
+            assert tags_res.status_code == 200
+            filtered_res = await _mcp_rpc(
+                client,
+                "tools/call",
+                {
+                    "name": "list_shopping_items",
+                    "arguments": {"store_name": "イオン"},
+                },
+                req_id=12,
+                headers=auth,
+            )
+            assert filtered_res.status_code == 200
+            filtered_items = [
+                json.loads(block["text"])
+                for block in _parse_mcp_response(filtered_res)["result"]["content"]
+            ]
+            assert [entry["name"] for entry in filtered_items] == ["食器用洗剤"]

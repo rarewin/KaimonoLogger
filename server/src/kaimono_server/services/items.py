@@ -12,7 +12,12 @@ from kaimono_server.models import (
     ItemStockUpdate,
     ItemUpdate,
 )
-from kaimono_server.services.stores import resolve_store_id_conn
+from kaimono_server.services.stores import (
+    build_store_filter_clause_conn,
+    fetch_tags_map_conn,
+    replace_tags_conn,
+    resolve_store_id_conn,
+)
 
 _ITEM_SELECT_BASE = """
 SELECT
@@ -64,7 +69,7 @@ LEFT JOIN stores ls ON ls.id = lp.store_id
 """
 
 
-def _row_to_item(row: sqlite3.Row) -> ItemResponse:
+def _row_to_item(row: sqlite3.Row, store_tags: list[str] | None = None) -> ItemResponse:
     return ItemResponse(
         id=row["id"],
         name=row["name"],
@@ -76,6 +81,7 @@ def _row_to_item(row: sqlite3.Row) -> ItemResponse:
         typical_cycle_days=row["typical_cycle_days"],
         default_store_id=row["default_store_id"],
         default_store_name=row["default_store_name"],
+        store_tags=store_tags if store_tags is not None else [],
         memo=row["memo"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -100,7 +106,8 @@ def get_item_conn(conn: sqlite3.Connection, item_id: int) -> ItemResponse:
     row = conn.execute(f"{_ITEM_SELECT_BASE} WHERE i.id = ?", (item_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"Item {item_id} not found.")
-    return _row_to_item(row)
+    tags = fetch_tags_map_conn(conn, "item_store_tags", [item_id]).get(item_id, [])
+    return _row_to_item(row, tags)
 
 
 def list_items(
@@ -111,6 +118,9 @@ def list_items(
     is_consumable: bool | None = None,
     expiring_within_days: int | None = None,
     search: str | None = None,
+    store_id: int | None = None,
+    store_name: str | None = None,
+    store_tag: str | None = None,
 ) -> list[ItemResponse]:
     """List items with optional filters, sorted by urgency and runout date."""
     clauses: list[str] = []
@@ -138,7 +148,6 @@ def list_items(
         clauses.append("(i.name LIKE ? OR i.category LIKE ? OR i.memo LIKE ?)")
         params.extend([pattern, pattern, pattern])
 
-    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     order_sql = """
     ORDER BY
         CASE i.status
@@ -153,8 +162,26 @@ def list_items(
     """
 
     with db.connect() as conn:
+        store_clause, store_params = build_store_filter_clause_conn(
+            conn,
+            table_alias="i",
+            store_col="default_store_id",
+            link_table="item_store_tags",
+            store_id=store_id,
+            store_name=store_name,
+            store_tag=store_tag,
+        )
+        if store_clause is not None:
+            clauses.append(store_clause)
+            params.extend(store_params)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = conn.execute(f"{_ITEM_SELECT_BASE} {where_sql} {order_sql}", params).fetchall()
-        return [_row_to_item(row) for row in rows]
+        tags_map = fetch_tags_map_conn(
+            conn,
+            "item_store_tags",
+            [int(row["id"]) for row in rows],
+        )
+        return [_row_to_item(row, tags_map.get(int(row["id"]), [])) for row in rows]
 
 
 def get_item(db: Database, item_id: int) -> ItemResponse:
@@ -191,7 +218,9 @@ def create_item(db: Database, data: ItemCreate) -> ItemResponse:
                 now,
             ),
         )
-        return get_item_conn(conn, int(cursor.lastrowid))
+        new_id = int(cursor.lastrowid)
+        replace_tags_conn(conn, "item_store_tags", new_id, data.store_tags)
+        return get_item_conn(conn, new_id)
 
 
 def update_item(db: Database, item_id: int, data: ItemUpdate) -> ItemResponse:
@@ -260,6 +289,8 @@ def update_item(db: Database, item_id: int, data: ItemUpdate) -> ItemResponse:
                 item_id,
             ),
         )
+        if "store_tags" in fields and data.store_tags is not None:
+            replace_tags_conn(conn, "item_store_tags", item_id, data.store_tags)
         return get_item_conn(conn, item_id)
 
 
@@ -308,6 +339,7 @@ def upsert_item_by_name(
     estimated_runout_date: str | None = None,
     typical_cycle_days: int | None = None,
     default_store_name: str | None = None,
+    store_tags: list[str] | None = None,
     memo: str = "",
     is_consumable: bool = True,
 ) -> ItemResponse:
@@ -336,6 +368,7 @@ def upsert_item_by_name(
                 estimated_runout_date=estimated_runout_date,
                 typical_cycle_days=typical_cycle_days,
                 default_store_name=default_store_name,
+                store_tags=store_tags,
                 memo=memo,
             ),
         )
@@ -351,6 +384,7 @@ def upsert_item_by_name(
             estimated_runout_date=estimated_runout_date,
             typical_cycle_days=typical_cycle_days,
             default_store_name=default_store_name,
+            store_tags=store_tags or [],
             memo=memo,
         ),
     )

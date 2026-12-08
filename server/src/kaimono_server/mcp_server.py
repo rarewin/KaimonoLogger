@@ -35,11 +35,20 @@ def create_mcp_server(db: Database) -> MCPServer:
     )
 
     @mcp.tool()
-    def list_shopping_items(include_checked: bool = False) -> list[dict[str, Any]]:
-        """List shopping list items (unchecked items first, sorted by priority)."""
+    def list_shopping_items(
+        include_checked: bool = False,
+        store_name: str | None = None,
+        store_tag: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List shopping items (unchecked first), optionally filtered by store or store tag."""
         return [
             item.model_dump()
-            for item in shopping_service.list_shopping_items(db, include_checked=include_checked)
+            for item in shopping_service.list_shopping_items(
+                db,
+                include_checked=include_checked,
+                store_name=store_name,
+                store_tag=store_tag,
+            )
         ]
 
     @mcp.tool()
@@ -48,6 +57,7 @@ def create_mcp_server(db: Database) -> MCPServer:
         item_id: int | None = None,
         quantity: str = "1",
         store_name: str | None = None,
+        store_tags: list[str] | None = None,
         priority: int = 0,
         note: str = "",
     ) -> dict[str, Any]:
@@ -59,6 +69,7 @@ def create_mcp_server(db: Database) -> MCPServer:
                 name=name,
                 quantity=quantity,
                 target_store_name=store_name,
+                store_tags=store_tags,
                 priority=priority,
                 note=note,
             ),
@@ -103,6 +114,8 @@ def create_mcp_server(db: Database) -> MCPServer:
         category: str | None = None,
         expiring_within_days: int | None = None,
         search: str | None = None,
+        store_name: str | None = None,
+        store_tag: str | None = None,
     ) -> list[dict[str, Any]]:
         """List consumables/items with latest purchase info, sorted by urgency."""
         return [
@@ -113,6 +126,8 @@ def create_mcp_server(db: Database) -> MCPServer:
                 category=category,
                 expiring_within_days=expiring_within_days,
                 search=search,
+                store_name=store_name,
+                store_tag=store_tag,
             )
         ]
 
@@ -126,6 +141,7 @@ def create_mcp_server(db: Database) -> MCPServer:
         estimated_runout_date: str | None = None,
         typical_cycle_days: int | None = None,
         default_store_name: str | None = None,
+        store_tags: list[str] | None = None,
         memo: str = "",
         is_consumable: bool = True,
     ) -> dict[str, Any]:
@@ -140,6 +156,7 @@ def create_mcp_server(db: Database) -> MCPServer:
             estimated_runout_date=estimated_runout_date,
             typical_cycle_days=typical_cycle_days,
             default_store_name=default_store_name,
+            store_tags=store_tags,
             memo=memo,
             is_consumable=is_consumable,
         )
@@ -271,6 +288,25 @@ def create_mcp_server(db: Database) -> MCPServer:
     def list_stores() -> list[dict[str, Any]]:
         """List registered stores."""
         return [store.model_dump() for store in store_service.list_stores(db)]
+
+    @mcp.tool()
+    def list_store_tags() -> list[dict[str, Any]]:
+        """List store category/type tags (e.g. スーパー, ドラッグストア)."""
+        return [tag.model_dump() for tag in store_service.list_store_tags(db)]
+
+    @mcp.tool()
+    def upsert_store(
+        name: str,
+        store_tags: list[str] | None = None,
+        memo: str | None = None,
+    ) -> dict[str, Any]:
+        """Create or update a store with its store type tags."""
+        return store_service.upsert_store(
+            db,
+            name=name,
+            store_tags=store_tags,
+            memo=memo,
+        ).model_dump()
 
     @mcp.tool()
     def get_db_schema() -> str:

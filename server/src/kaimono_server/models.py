@@ -19,11 +19,26 @@ def _validate_iso_date(value: str) -> str:
 IsoDateStr = Annotated[str, AfterValidator(_validate_iso_date)]
 
 
+class StoreTagCreate(BaseModel):
+    """Request body for creating a store category/type tag."""
+
+    name: str = Field(min_length=1, max_length=50)
+
+
+class StoreTagResponse(BaseModel):
+    """Store category/type tag representation."""
+
+    id: int
+    name: str
+    created_at: str
+
+
 class StoreCreate(BaseModel):
     """Request body for creating a store."""
 
     name: str = Field(min_length=1, max_length=100)
     memo: str = Field(default="", max_length=500)
+    store_tags: list[str] = Field(default_factory=list)
 
 
 class StoreUpdate(BaseModel):
@@ -31,6 +46,7 @@ class StoreUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     memo: str | None = Field(default=None, max_length=500)
+    store_tags: list[str] | None = None
 
 
 class StoreResponse(BaseModel):
@@ -41,6 +57,7 @@ class StoreResponse(BaseModel):
     id: int
     name: str
     memo: str
+    store_tags: list[str] = Field(default_factory=list)
     created_at: str
 
 
@@ -56,6 +73,7 @@ class ItemCreate(BaseModel):
     typical_cycle_days: int | None = Field(default=None, gt=0, le=3650)
     default_store_id: int | None = None
     default_store_name: str | None = Field(default=None, max_length=100)
+    store_tags: list[str] = Field(default_factory=list)
     memo: str = Field(default="", max_length=1000)
 
 
@@ -71,6 +89,7 @@ class ItemUpdate(BaseModel):
     typical_cycle_days: int | None = Field(default=None, gt=0, le=3650)
     default_store_id: int | None = None
     default_store_name: str | None = Field(default=None, max_length=100)
+    store_tags: list[str] | None = None
     memo: str | None = Field(default=None, max_length=1000)
 
 
@@ -95,6 +114,7 @@ class ItemResponse(BaseModel):
     typical_cycle_days: int | None
     default_store_id: int | None
     default_store_name: str | None
+    store_tags: list[str] = Field(default_factory=list)
     memo: str
     created_at: str
     updated_at: str
@@ -167,6 +187,7 @@ class ShoppingItemCreate(BaseModel):
     quantity: str = Field(default="1", max_length=100)
     target_store_id: int | None = None
     target_store_name: str | None = Field(default=None, max_length=100)
+    store_tags: list[str] | None = None
     priority: int = Field(default=0, ge=0, le=1)
     note: str = Field(default="", max_length=500)
 
@@ -178,6 +199,7 @@ class ShoppingItemUpdate(BaseModel):
     quantity: str | None = Field(default=None, max_length=100)
     target_store_id: int | None = None
     target_store_name: str | None = Field(default=None, max_length=100)
+    store_tags: list[str] | None = None
     priority: int | None = Field(default=None, ge=0, le=1)
     note: str | None = Field(default=None, max_length=500)
     is_checked: bool | None = None
@@ -228,6 +250,7 @@ class ShoppingItemResponse(BaseModel):
     quantity: str
     target_store_id: int | None
     target_store_name: str | None
+    store_tags: list[str] = Field(default_factory=list)
     priority: int
     note: str
     is_checked: bool

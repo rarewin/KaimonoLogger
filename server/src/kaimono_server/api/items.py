@@ -32,6 +32,9 @@ def list_items_endpoint(
     is_consumable: Annotated[bool | None, Query()] = None,
     expiring_within_days: Annotated[int | None, Query(ge=0)] = None,
     search: Annotated[str | None, Query()] = None,
+    store_id: Annotated[int | None, Query()] = None,
+    store_name: Annotated[str | None, Query()] = None,
+    store_tag: Annotated[str | None, Query()] = None,
 ) -> list[ItemResponse]:
     """List items and consumables with optional filtering."""
     return item_service.list_items(
@@ -41,6 +44,9 @@ def list_items_endpoint(
         is_consumable=is_consumable,
         expiring_within_days=expiring_within_days,
         search=search,
+        store_id=store_id,
+        store_name=store_name,
+        store_tag=store_tag,
     )
 
 

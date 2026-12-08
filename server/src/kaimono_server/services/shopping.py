@@ -15,7 +15,12 @@ from kaimono_server.models import (
 )
 from kaimono_server.services.items import get_item_conn
 from kaimono_server.services.purchases import record_purchase_conn
-from kaimono_server.services.stores import resolve_store_id_conn
+from kaimono_server.services.stores import (
+    build_store_filter_clause_conn,
+    fetch_tags_map_conn,
+    replace_tags_conn,
+    resolve_store_id_conn,
+)
 
 _SHOPPING_SELECT_BASE = """
 SELECT
@@ -37,7 +42,10 @@ LEFT JOIN stores s ON s.id = sl.target_store_id
 """
 
 
-def _row_to_shopping_item(row: sqlite3.Row) -> ShoppingItemResponse:
+def _row_to_shopping_item(
+    row: sqlite3.Row,
+    store_tags: list[str] | None = None,
+) -> ShoppingItemResponse:
     return ShoppingItemResponse(
         id=row["id"],
         item_id=row["item_id"],
@@ -46,6 +54,7 @@ def _row_to_shopping_item(row: sqlite3.Row) -> ShoppingItemResponse:
         quantity=row["quantity"],
         target_store_id=row["target_store_id"],
         target_store_name=row["target_store_name"],
+        store_tags=store_tags if store_tags is not None else [],
         priority=row["priority"],
         note=row["note"],
         is_checked=bool(row["is_checked"]),
@@ -59,22 +68,49 @@ def get_shopping_item_conn(conn: sqlite3.Connection, shopping_id: int) -> Shoppi
     row = conn.execute(f"{_SHOPPING_SELECT_BASE} WHERE sl.id = ?", (shopping_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"Shopping item {shopping_id} not found.")
-    return _row_to_shopping_item(row)
+    tags = fetch_tags_map_conn(conn, "shopping_store_tags", [shopping_id]).get(shopping_id, [])
+    return _row_to_shopping_item(row, tags)
 
 
 def list_shopping_items(
     db: Database,
     *,
     include_checked: bool = False,
+    store_id: int | None = None,
+    store_name: str | None = None,
+    store_tag: str | None = None,
 ) -> list[ShoppingItemResponse]:
     """List shopping items ordered by unchecked first, priority DESC, created_at ASC."""
-    where_sql = "" if include_checked else "WHERE sl.is_checked = 0"
+    clauses: list[str] = []
+    params: list[object] = []
+    if not include_checked:
+        clauses.append("sl.is_checked = 0")
+
     with db.connect() as conn:
+        store_clause, store_params = build_store_filter_clause_conn(
+            conn,
+            table_alias="sl",
+            store_col="target_store_id",
+            link_table="shopping_store_tags",
+            store_id=store_id,
+            store_name=store_name,
+            store_tag=store_tag,
+        )
+        if store_clause is not None:
+            clauses.append(store_clause)
+            params.extend(store_params)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = conn.execute(
             f"{_SHOPPING_SELECT_BASE} {where_sql} "
-            "ORDER BY sl.is_checked ASC, sl.priority DESC, sl.created_at ASC, sl.id ASC"
+            "ORDER BY sl.is_checked ASC, sl.priority DESC, sl.created_at ASC, sl.id ASC",
+            params,
         ).fetchall()
-        return [_row_to_shopping_item(row) for row in rows]
+        tags_map = fetch_tags_map_conn(
+            conn,
+            "shopping_store_tags",
+            [int(row["id"]) for row in rows],
+        )
+        return [_row_to_shopping_item(row, tags_map.get(int(row["id"]), [])) for row in rows]
 
 
 def add_shopping_item(db: Database, data: ShoppingItemCreate) -> ShoppingItemResponse:
@@ -91,6 +127,12 @@ def add_shopping_item(db: Database, data: ShoppingItemCreate) -> ShoppingItemRes
         target_store_id = resolve_store_id_conn(conn, data.target_store_id, data.target_store_name)
         if target_store_id is None and linked_item is not None:
             target_store_id = linked_item.default_store_id
+
+        tags = (
+            data.store_tags
+            if data.store_tags is not None
+            else (linked_item.store_tags if linked_item is not None else [])
+        )
 
         quantity = data.quantity.strip() or "1"
         cursor = conn.execute(
@@ -110,7 +152,9 @@ def add_shopping_item(db: Database, data: ShoppingItemCreate) -> ShoppingItemRes
                 now_iso(),
             ),
         )
-        return get_shopping_item_conn(conn, int(cursor.lastrowid))
+        new_id = int(cursor.lastrowid)
+        replace_tags_conn(conn, "shopping_store_tags", new_id, tags)
+        return get_shopping_item_conn(conn, new_id)
 
 
 def update_shopping_item(
@@ -178,6 +222,8 @@ def update_shopping_item(
                 shopping_id,
             ),
         )
+        if "store_tags" in fields and data.store_tags is not None:
+            replace_tags_conn(conn, "shopping_store_tags", shopping_id, data.store_tags)
         return get_shopping_item_conn(conn, shopping_id)
 
 

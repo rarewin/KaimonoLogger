@@ -28,16 +28,33 @@ def test_initialize_migrations_idempotent_and_wal(tmp_path: Path) -> None:
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             ).fetchall()
         }
+        seed_tags = {
+            row["name"]
+            for row in conn.execute("SELECT name FROM store_tags").fetchall()
+        }
 
     assert journal_mode.lower() == "wal"
-    assert user_version == 2
+    assert user_version == 3
     assert {
         "stores",
         "items",
         "shopping_list",
         "purchase_logs",
         "consumption_logs",
+        "store_tags",
+        "store_store_tags",
+        "item_store_tags",
+        "shopping_store_tags",
     }.issubset(tables)
+    expected_tags = {
+        "スーパー",
+        "ドラッグストア",
+        "ホームセンター",
+        "100均",
+        "コンビニ",
+        "ネット通販",
+    }
+    assert expected_tags.issubset(seed_tags)
 
 
 def test_readonly_sql_allows_select_and_with_and_caps_rows(tmp_path: Path) -> None:
