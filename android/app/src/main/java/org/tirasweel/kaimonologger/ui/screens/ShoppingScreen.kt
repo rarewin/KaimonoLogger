@@ -51,11 +51,16 @@ import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.ConsumableSearchPicker
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
+import org.tirasweel.kaimonologger.ui.components.StoreFilter
+import org.tirasweel.kaimonologger.ui.components.StoreFilterBar
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
+import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
+import org.tirasweel.kaimonologger.ui.components.matchesShoppingStoreFilter
 import java.time.LocalDate
 
 @Composable
@@ -67,11 +72,22 @@ fun ShoppingScreen(
     showChecked: Boolean,
     consumables: List<ItemDto>,
     stores: List<StoreDto>,
+    storeTags: List<StoreTagDto>,
+    selectedStoreFilter: StoreFilter,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onToggleShowChecked: () -> Unit,
+    onSelectStoreFilter: (StoreFilter) -> Unit,
     onToggleItemChecked: (ShoppingItemDto) -> Unit,
-    onAddItem: (name: String?, itemId: Int?, quantity: String, storeName: String?, priority: Int, note: String) -> Unit,
+    onAddItem: (
+        name: String?,
+        itemId: Int?,
+        quantity: String,
+        storeName: String?,
+        priority: Int,
+        note: String,
+        storeTags: List<String>?,
+    ) -> Unit,
     onDeleteItem: (Int) -> Unit,
     onClearChecked: () -> Unit,
     onCheckoutChecked: (purchasedAt: String, defaultStoreName: String?, items: List<ShoppingCheckoutItemRequest>) -> Unit,
@@ -85,9 +101,13 @@ fun ShoppingScreen(
     var showCheckoutDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ShoppingItemDto?>(null) }
 
-    val checkedItems = remember(shoppingItems) { shoppingItems.filter { it.isChecked } }
-    val visibleItems = remember(shoppingItems, showChecked) {
-        if (showChecked) shoppingItems else shoppingItems.filter { !it.isChecked }
+    val storesById = remember(stores) { stores.associateBy { it.id } }
+    val storeFilteredItems = remember(shoppingItems, selectedStoreFilter, storesById) {
+        shoppingItems.filter { matchesShoppingStoreFilter(it, selectedStoreFilter, storesById) }
+    }
+    val checkedItems = remember(storeFilteredItems) { storeFilteredItems.filter { it.isChecked } }
+    val visibleItems = remember(storeFilteredItems, showChecked) {
+        if (showChecked) storeFilteredItems else storeFilteredItems.filter { !it.isChecked }
     }
 
     Scaffold(
@@ -106,6 +126,13 @@ fun ShoppingScreen(
                 isFromCache = isFromCache,
                 errorMessage = errorMessage,
                 onRetry = onRetry,
+            )
+
+            StoreFilterBar(
+                stores = stores,
+                storeTags = storeTags,
+                selectedFilter = selectedStoreFilter,
+                onSelectFilter = onSelectStoreFilter,
             )
 
             Row(
@@ -169,8 +196,9 @@ fun ShoppingScreen(
         AddShoppingItemDialog(
             consumables = consumables,
             stores = stores,
-            onConfirm = { name, itemId, qty, store, priority, note ->
-                onAddItem(name, itemId, qty, store, priority, note)
+            availableTags = storeTags.map { it.name },
+            onConfirm = { name, itemId, qty, store, priority, note, tags ->
+                onAddItem(name, itemId, qty, store, priority, note, tags)
                 showAddDialog = false
             },
             onDismiss = { showAddDialog = false },
@@ -258,6 +286,13 @@ private fun ShoppingItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (item.storeTags.isNotEmpty()) {
+                    Text(
+                        text = "買える種類: ${item.storeTags.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (item.note.isNotBlank()) {
                     Text(
                         text = item.note,
@@ -281,13 +316,23 @@ private fun ShoppingItemCard(
 private fun AddShoppingItemDialog(
     consumables: List<ItemDto>,
     stores: List<StoreDto>,
-    onConfirm: (name: String?, itemId: Int?, quantity: String, storeName: String?, priority: Int, note: String) -> Unit,
+    availableTags: List<String>,
+    onConfirm: (
+        name: String?,
+        itemId: Int?,
+        quantity: String,
+        storeName: String?,
+        priority: Int,
+        note: String,
+        storeTags: List<String>?,
+    ) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var selectedItem by remember { mutableStateOf<ItemDto?>(null) }
     var name by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("1") }
     var storeName by remember { mutableStateOf("") }
+    var selectedTags by remember { mutableStateOf<Set<String>>(emptySet()) }
     var urgent by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
 
@@ -310,6 +355,9 @@ private fun AddShoppingItemDialog(
                             name = item.name
                             if (storeName.isBlank() && !item.defaultStoreName.isNullOrBlank()) {
                                 storeName = item.defaultStoreName
+                            }
+                            if (selectedTags.isEmpty() && item.storeTags.isNotEmpty()) {
+                                selectedTags = item.storeTags.toSet()
                             }
                         }
                     },
@@ -337,8 +385,19 @@ private fun AddShoppingItemDialog(
                 StoreSelectorField(
                     value = storeName,
                     onValueChange = { storeName = it },
-                    label = "購入予定店（任意）",
+                    label = "特定の購入予定店（任意）",
                     stores = stores,
+                )
+                StoreTagsSelector(
+                    availableTags = availableTags,
+                    selectedTags = selectedTags,
+                    onToggleTag = { tag ->
+                        selectedTags = if (tag in selectedTags) {
+                            selectedTags - tag
+                        } else {
+                            selectedTags + tag
+                        }
+                    },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -368,6 +427,7 @@ private fun AddShoppingItemDialog(
                         storeName.ifBlank { null },
                         if (urgent) 1 else 0,
                         note,
+                        selectedTags.toList(),
                     )
                 },
             ) {

@@ -45,10 +45,12 @@ import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
+import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 import java.time.LocalDate
 
 @Composable
@@ -60,6 +62,7 @@ fun ConsumableDetailScreen(
     errorMessage: String?,
     allConsumables: List<ItemDto>,
     stores: List<StoreDto>,
+    storeTags: List<StoreTagDto>,
     onLoadDetail: (Int) -> Unit,
     onEditItem: (
         itemId: Int,
@@ -71,6 +74,7 @@ fun ConsumableDetailScreen(
         typicalCycleDays: Int?,
         defaultStoreName: String?,
         memo: String,
+        storeTags: List<String>,
     ) -> Unit,
     onStartUsing: (itemId: Int, startedAt: String, note: String) -> Unit,
     onFinishUsing: (itemId: Int, finishedAt: String, note: String, statusAfter: String) -> Unit,
@@ -208,9 +212,16 @@ fun ConsumableDetailScreen(
                     }
                     if (!item.defaultStoreName.isNullOrBlank()) {
                         Text(
-                            text = "よく買う店: ${item.defaultStoreName}",
+                            text = "特定の定番店: ${item.defaultStoreName}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (item.storeTags.isNotEmpty()) {
+                        Text(
+                            text = "買える店の種類: ${item.storeTags.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     if (item.memo.isNotBlank()) {
@@ -323,8 +334,9 @@ fun ConsumableDetailScreen(
         EditConsumableDialog(
             item = item,
             stores = stores,
-            onConfirm = { name, cat, st, note, runout, cycle, store, memo ->
-                onEditItem(item.id, name, cat, st, note, runout, cycle, store, memo)
+            availableTags = storeTags.map { it.name },
+            onConfirm = { name, cat, st, note, runout, cycle, store, memo, tags ->
+                onEditItem(item.id, name, cat, st, note, runout, cycle, store, memo, tags)
                 showEditDialog = false
             },
             onDismiss = { showEditDialog = false },
@@ -684,6 +696,7 @@ private fun ManualConsumptionLogDialog(
 private fun EditConsumableDialog(
     item: ItemDto,
     stores: List<StoreDto>,
+    availableTags: List<String>,
     onConfirm: (
         name: String,
         category: String,
@@ -693,6 +706,7 @@ private fun EditConsumableDialog(
         typicalCycleDays: Int?,
         defaultStoreName: String?,
         memo: String,
+        storeTags: List<String>,
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -703,6 +717,7 @@ private fun EditConsumableDialog(
     var runoutDate by remember { mutableStateOf(item.estimatedRunoutDate.orEmpty()) }
     var cycleDaysText by remember { mutableStateOf(item.typicalCycleDays?.toString().orEmpty()) }
     var defaultStore by remember { mutableStateOf(item.defaultStoreName.orEmpty()) }
+    var selectedTags by remember { mutableStateOf(item.storeTags.toSet()) }
     var memo by remember { mutableStateOf(item.memo) }
 
     AlertDialog(
@@ -766,8 +781,19 @@ private fun EditConsumableDialog(
                 StoreSelectorField(
                     value = defaultStore,
                     onValueChange = { defaultStore = it },
-                    label = "よく買う店",
+                    label = "特定の定番店（任意）",
                     stores = stores,
+                )
+                StoreTagsSelector(
+                    availableTags = availableTags,
+                    selectedTags = selectedTags,
+                    onToggleTag = { tag ->
+                        selectedTags = if (tag in selectedTags) {
+                            selectedTags - tag
+                        } else {
+                            selectedTags + tag
+                        }
+                    },
                 )
                 OutlinedTextField(
                     value = memo,
@@ -791,6 +817,7 @@ private fun EditConsumableDialog(
                         cycleDaysText.trim().toIntOrNull()?.takeIf { it > 0 },
                         defaultStore.ifBlank { null },
                         memo,
+                        selectedTags.toList(),
                     )
                 },
             ) {

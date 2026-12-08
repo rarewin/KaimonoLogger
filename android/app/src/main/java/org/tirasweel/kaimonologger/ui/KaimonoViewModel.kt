@@ -37,6 +37,7 @@ import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagCreateRequest
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import org.tirasweel.kaimonologger.data.model.StoreUpdateRequest
+import org.tirasweel.kaimonologger.ui.components.StoreFilter
 import java.io.File
 
 data class KaimonoUiState(
@@ -51,8 +52,10 @@ data class KaimonoUiState(
     val isTestingConnection: Boolean = false,
     val shoppingItems: List<ShoppingItemDto> = emptyList(),
     val showCheckedShopping: Boolean = true,
+    val shoppingStoreFilter: StoreFilter = StoreFilter.All,
     val items: List<ItemDto> = emptyList(),
     val selectedStatusFilter: String? = null,
+    val itemsStoreFilter: StoreFilter = StoreFilter.All,
     val selectedItemDetail: ItemDetailDto? = null,
     val isLoadingDetail: Boolean = false,
     val detailErrorMessage: String? = null,
@@ -173,6 +176,14 @@ class KaimonoViewModel(
 
     fun setStoreFilter(storeName: String?) {
         _uiState.update { it.copy(selectedStoreFilter = storeName) }
+    }
+
+    fun setShoppingStoreFilter(filter: StoreFilter) {
+        _uiState.update { it.copy(shoppingStoreFilter = filter) }
+    }
+
+    fun setItemsStoreFilter(filter: StoreFilter) {
+        _uiState.update { it.copy(itemsStoreFilter = filter) }
     }
 
     fun createStoreTag(name: String) {
@@ -471,6 +482,7 @@ class KaimonoViewModel(
             targetStoreName = item.defaultStoreName,
             priority = if (item.status == "out_of_stock") 1 else 0,
             note = item.remainingNote,
+            storeTags = item.storeTags,
         )
     }
 

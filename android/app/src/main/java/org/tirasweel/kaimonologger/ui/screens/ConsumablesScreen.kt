@@ -42,12 +42,17 @@ import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
+import org.tirasweel.kaimonologger.ui.components.StoreFilter
+import org.tirasweel.kaimonologger.ui.components.StoreFilterBar
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
+import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
 import org.tirasweel.kaimonologger.ui.components.filterConsumables
+import org.tirasweel.kaimonologger.ui.components.matchesItemStoreFilter
 
 @Composable
 fun ConsumablesScreen(
@@ -56,10 +61,13 @@ fun ConsumablesScreen(
     errorMessage: String?,
     items: List<ItemDto>,
     selectedStatusFilter: String?,
+    selectedStoreFilter: StoreFilter,
     stores: List<StoreDto>,
+    storeTags: List<StoreTagDto>,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onSelectStatusFilter: (String?) -> Unit,
+    onSelectStoreFilter: (StoreFilter) -> Unit,
     onOpenDetail: (Int) -> Unit,
     onCreateItem: (
         name: String,
@@ -70,6 +78,7 @@ fun ConsumablesScreen(
         typicalCycleDays: Int?,
         defaultStoreName: String?,
         memo: String,
+        storeTags: List<String>,
     ) -> Unit,
     onUpdateStock: (itemId: Int, status: String, remainingNote: String, estimatedRunoutDate: String?) -> Unit,
     onAddToShopping: (ItemDto) -> Unit,
@@ -96,13 +105,17 @@ fun ConsumablesScreen(
     var purchaseTarget by remember { mutableStateOf<ItemDto?>(null) }
     var deleteTarget by remember { mutableStateOf<ItemDto?>(null) }
 
-    val filteredItems = remember(items, selectedStatusFilter, searchQuery) {
+    val storesById = remember(stores) { stores.associateBy { it.id } }
+    val filteredItems = remember(items, selectedStatusFilter, selectedStoreFilter, storesById, searchQuery) {
         val statusFiltered = if (selectedStatusFilter == null) {
             items.filter { it.status != ConsumableStatus.Archived.apiValue }
         } else {
             items.filter { it.status == selectedStatusFilter }
         }
-        filterConsumables(statusFiltered, searchQuery)
+        val storeFiltered = statusFiltered.filter {
+            matchesItemStoreFilter(it, selectedStoreFilter, storesById)
+        }
+        filterConsumables(storeFiltered, searchQuery)
     }
 
     Scaffold(
@@ -121,6 +134,13 @@ fun ConsumablesScreen(
                 isFromCache = isFromCache,
                 errorMessage = errorMessage,
                 onRetry = onRetry,
+            )
+
+            StoreFilterBar(
+                stores = stores,
+                storeTags = storeTags,
+                selectedFilter = selectedStoreFilter,
+                onSelectFilter = onSelectStoreFilter,
             )
 
             OutlinedTextField(
@@ -202,8 +222,9 @@ fun ConsumablesScreen(
     if (showCreateDialog) {
         CreateConsumableDialog(
             stores = stores,
-            onConfirm = { name, cat, st, note, runout, cycle, store, memo ->
-                onCreateItem(name, cat, st, note, runout, cycle, store, memo)
+            availableTags = storeTags.map { it.name },
+            onConfirm = { name, cat, st, note, runout, cycle, store, memo, tags ->
+                onCreateItem(name, cat, st, note, runout, cycle, store, memo, tags)
                 showCreateDialog = false
             },
             onDismiss = { showCreateDialog = false },
@@ -331,6 +352,18 @@ private fun ConsumableCard(
                 )
             }
 
+            if (item.storeTags.isNotEmpty() || !item.defaultStoreName.isNullOrBlank()) {
+                val storeInfo = buildList {
+                    if (!item.defaultStoreName.isNullOrBlank()) add("定番店: ${item.defaultStoreName}")
+                    if (item.storeTags.isNotEmpty()) add("種類: ${item.storeTags.joinToString(", ")}")
+                }.joinToString(" / ")
+                Text(
+                    text = storeInfo,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
             if (!item.lastPurchasedAt.isNullOrBlank()) {
                 val priceText = item.lastPrice?.let { "${it}円" } ?: "価格未記録"
                 val storeText = item.lastStoreName?.let { " @ $it" } ?: ""
@@ -362,6 +395,7 @@ private fun ConsumableCard(
 @Composable
 private fun CreateConsumableDialog(
     stores: List<StoreDto>,
+    availableTags: List<String>,
     onConfirm: (
         name: String,
         category: String,
@@ -371,6 +405,7 @@ private fun CreateConsumableDialog(
         typicalCycleDays: Int?,
         defaultStoreName: String?,
         memo: String,
+        storeTags: List<String>,
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -381,6 +416,7 @@ private fun CreateConsumableDialog(
     var runoutDate by remember { mutableStateOf("") }
     var cycleDaysText by remember { mutableStateOf("") }
     var defaultStore by remember { mutableStateOf("") }
+    var selectedTags by remember { mutableStateOf<Set<String>>(emptySet()) }
     var memo by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -445,8 +481,19 @@ private fun CreateConsumableDialog(
                 StoreSelectorField(
                     value = defaultStore,
                     onValueChange = { defaultStore = it },
-                    label = "よく買う店（任意）",
+                    label = "特定の定番店（任意）",
                     stores = stores,
+                )
+                StoreTagsSelector(
+                    availableTags = availableTags,
+                    selectedTags = selectedTags,
+                    onToggleTag = { tag ->
+                        selectedTags = if (tag in selectedTags) {
+                            selectedTags - tag
+                        } else {
+                            selectedTags + tag
+                        }
+                    },
                 )
                 OutlinedTextField(
                     value = memo,
@@ -470,6 +517,7 @@ private fun CreateConsumableDialog(
                         cycleDaysText.trim().toIntOrNull()?.takeIf { it > 0 },
                         defaultStore.ifBlank { null },
                         memo,
+                        selectedTags.toList(),
                     )
                 },
             ) {
