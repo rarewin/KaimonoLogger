@@ -3,7 +3,9 @@ package org.tirasweel.kaimonologger.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.tirasweel.kaimonologger.data.StoreSummarySortOrder
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
+import org.tirasweel.kaimonologger.ui.screens.sortStoreSummaries
 import org.tirasweel.kaimonologger.ui.screens.summarizePurchasesByItem
 
 class StorePurchaseSummaryTest {
@@ -69,5 +71,35 @@ class StorePurchaseSummaryTest {
     @Test
     fun summarizePurchasesByItemReturnsEmptyForEmptyInput() {
         assertEquals(emptyList<Any>(), summarizePurchasesByItem(emptyList()))
+    }
+
+    @Test
+    fun sortStoreSummariesAppliesCountPriceNameAndRecentOrders() {
+        val summaries = summarizePurchasesByItem(
+            listOf(
+                purchase(id = 1, itemId = 1, itemName = "Beta", purchasedAt = "2026-12-01", price = 500),
+                purchase(id = 2, itemId = 1, itemName = "Beta", purchasedAt = "2026-12-02", price = 400),
+                purchase(id = 3, itemId = 1, itemName = "Beta", purchasedAt = "2026-12-03", price = 450),
+                purchase(id = 4, itemId = 2, itemName = "Gamma", purchasedAt = "2026-12-07", price = 200),
+                purchase(id = 5, itemId = 3, itemName = "Alpha", purchasedAt = "2026-12-05", price = null),
+            ),
+        )
+
+        assertEquals(
+            listOf("Gamma", "Alpha", "Beta"),
+            sortStoreSummaries(summaries, StoreSummarySortOrder.LastPurchasedDesc).map { it.displayName },
+        )
+        assertEquals(
+            listOf("Beta", "Gamma", "Alpha"),
+            sortStoreSummaries(summaries, StoreSummarySortOrder.PurchaseCountDesc).map { it.displayName },
+        )
+        assertEquals(
+            listOf("Gamma", "Beta", "Alpha"),
+            sortStoreSummaries(summaries, StoreSummarySortOrder.MinPriceAsc).map { it.displayName },
+        )
+        assertEquals(
+            listOf("Alpha", "Beta", "Gamma"),
+            sortStoreSummaries(summaries, StoreSummarySortOrder.NameAsc).map { it.displayName },
+        )
     }
 }

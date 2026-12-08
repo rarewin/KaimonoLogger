@@ -38,11 +38,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.HistorySortOrder
+import org.tirasweel.kaimonologger.data.StoreSummarySortOrder
+import org.tirasweel.kaimonologger.data.compareJaText
+import org.tirasweel.kaimonologger.data.compareNullableIntAsc
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.sortPurchases
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
+import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StatusPill
 
@@ -93,6 +99,32 @@ fun summarizePurchasesByItem(purchases: List<PurchaseDto>): List<StoreItemPurcha
         )
 }
 
+fun sortStoreSummaries(
+    summaries: List<StoreItemPurchaseSummary>,
+    order: StoreSummarySortOrder,
+): List<StoreItemPurchaseSummary> {
+    val comparator = when (order) {
+        StoreSummarySortOrder.LastPurchasedDesc -> Comparator<StoreItemPurchaseSummary> { a, b ->
+            b.lastPurchasedAt.compareTo(a.lastPurchasedAt).takeIf { it != 0 }
+                ?: b.purchaseCount.compareTo(a.purchaseCount).takeIf { it != 0 }
+                ?: compareJaText(a.displayName, b.displayName)
+        }
+        StoreSummarySortOrder.PurchaseCountDesc -> Comparator { a, b ->
+            b.purchaseCount.compareTo(a.purchaseCount).takeIf { it != 0 }
+                ?: b.lastPurchasedAt.compareTo(a.lastPurchasedAt).takeIf { it != 0 }
+                ?: compareJaText(a.displayName, b.displayName)
+        }
+        StoreSummarySortOrder.MinPriceAsc -> Comparator { a, b ->
+            compareNullableIntAsc(a.minPrice, b.minPrice).takeIf { it != 0 }
+                ?: compareJaText(a.displayName, b.displayName)
+        }
+        StoreSummarySortOrder.NameAsc -> Comparator { a, b ->
+            compareJaText(a.displayName, b.displayName)
+        }
+    }
+    return summaries.sortedWith(comparator)
+}
+
 private enum class StoreDetailTab {
     History,
     Summary,
@@ -108,6 +140,10 @@ fun StoreDetailScreen(
     errorMessage: String?,
     consumables: List<ItemDto>,
     stores: List<StoreDto>,
+    historySortOrder: HistorySortOrder,
+    summarySortOrder: StoreSummarySortOrder,
+    onSelectHistorySortOrder: (HistorySortOrder) -> Unit,
+    onSelectSummarySortOrder: (StoreSummarySortOrder) -> Unit,
     onLoadPurchases: (Int) -> Unit,
     onOpenItemDetail: (Int) -> Unit,
     onRecordPurchase: (
@@ -131,6 +167,12 @@ fun StoreDetailScreen(
     var deleteTarget by remember { mutableStateOf<PurchaseDto?>(null) }
 
     val summaries = remember(purchases) { summarizePurchasesByItem(purchases) }
+    val sortedPurchases = remember(purchases, historySortOrder) {
+        sortPurchases(purchases, historySortOrder)
+    }
+    val sortedSummaries = remember(summaries, summarySortOrder) {
+        sortStoreSummaries(summaries, summarySortOrder)
+    }
 
     Scaffold(
         floatingActionButton = {
@@ -165,8 +207,11 @@ fun StoreDetailScreen(
 
                 item(key = "mode_toggle") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilterChip(
                             selected = activeTab == StoreDetailTab.History,
@@ -178,6 +223,19 @@ fun StoreDetailScreen(
                             onClick = { activeTab = StoreDetailTab.Summary },
                             label = { Text("品目別まとめ (${summaries.size})") },
                         )
+                        if (activeTab == StoreDetailTab.History) {
+                            SortDropdownChip(
+                                selected = historySortOrder,
+                                options = HistorySortOrder.entries,
+                                onSelect = onSelectHistorySortOrder,
+                            )
+                        } else {
+                            SortDropdownChip(
+                                selected = summarySortOrder,
+                                options = StoreSummarySortOrder.entries,
+                                onSelect = onSelectSummarySortOrder,
+                            )
+                        }
                     }
                 }
 
@@ -202,7 +260,7 @@ fun StoreDetailScreen(
                         )
                     }
                 } else if (activeTab == StoreDetailTab.History) {
-                    items(purchases, key = { it.id }) { purchase ->
+                    items(sortedPurchases, key = { it.id }) { purchase ->
                         StorePurchaseHistoryRow(
                             purchase = purchase,
                             onOpenItemDetail = purchase.itemId?.let { itemId ->
@@ -212,7 +270,7 @@ fun StoreDetailScreen(
                         )
                     }
                 } else {
-                    items(summaries, key = { it.key }) { summary ->
+                    items(sortedSummaries, key = { it.key }) { summary ->
                         StoreItemSummaryRow(
                             summary = summary,
                             onOpenItemDetail = summary.itemId?.let { itemId ->

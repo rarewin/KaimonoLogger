@@ -42,9 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.StoreSortOrder
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.sortStores
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
+import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
@@ -56,9 +59,11 @@ fun StoreManagementScreen(
     errorMessage: String?,
     stores: List<StoreDto>,
     storeTags: List<StoreTagDto>,
+    sortOrder: StoreSortOrder,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onOpenStoreDetail: (Int) -> Unit,
+    onSelectSortOrder: (StoreSortOrder) -> Unit,
     onCreateTag: (String) -> Unit,
     onDeleteTag: (Int) -> Unit,
     onCreateStore: (name: String, storeTags: List<String>, memo: String) -> Unit,
@@ -76,6 +81,7 @@ fun StoreManagementScreen(
     var deleteTagTarget by remember { mutableStateOf<StoreTagDto?>(null) }
 
     val availableTagNames = remember(storeTags) { storeTags.map { it.name } }
+    val sortedStores = remember(stores, sortOrder) { sortStores(stores, sortOrder) }
 
     Scaffold(
         floatingActionButton = {
@@ -111,19 +117,26 @@ fun StoreManagementScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "登録済み店舗 (${stores.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = "タップで購入履歴",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "登録済み店舗 (${stores.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = "タップで購入履歴",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        SortDropdownChip(
+                            selected = sortOrder,
+                            options = StoreSortOrder.entries,
+                            onSelect = onSelectSortOrder,
                         )
                     }
                 }
 
-                if (stores.isEmpty()) {
+                if (sortedStores.isEmpty()) {
                     item(key = "stores_empty") {
                         Text(
                             text = "右下の＋ボタンからよく行く店舗を事前登録できます。",
@@ -132,7 +145,7 @@ fun StoreManagementScreen(
                         )
                     }
                 } else {
-                    items(stores, key = { it.id }) { store ->
+                    items(sortedStores, key = { it.id }) { store ->
                         StoreManageCard(
                             store = store,
                             onOpenDetail = { onOpenStoreDetail(store.id) },
