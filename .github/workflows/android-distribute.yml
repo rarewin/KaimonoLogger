@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: android-distribute
@@ -42,10 +43,11 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
         run: |
           missing=()
-          for var in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD FIREBASE_APP_ID GCP_SA_KEY; do
+          for var in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD FIREBASE_APP_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT; do
             if [ -z "${!var}" ]; then
               missing+=("$var")
             fi
@@ -141,17 +143,21 @@ jobs:
           APP_VERSION_CODE: ${{ github.run_number }}
           APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
 
+      - name: Authenticate to Google Cloud
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
       - name: Upload APK to Firebase App Distribution
         if: steps.secrets_check.outputs.ready == 'true'
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
           RELEASE_NOTES: ${{ steps.meta.outputs.release_notes }}
           TESTER_GROUPS: ${{ steps.meta.outputs.groups }}
         run: |
-          printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-sa-key.json"
-          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-sa-key.json" \
-            npx --yes firebase-tools appdistribution:distribute \
+          npx --yes firebase-tools appdistribution:distribute \
             android/app/build/outputs/apk/release/app-release.apk \
             --app "$FIREBASE_APP_ID" \
             --groups "$TESTER_GROUPS" \
@@ -159,4 +165,4 @@ jobs:
 
       - name: Clean up temporary credentials
         if: always()
-        run: rm -f android/release.jks android/app/google-services.json "$RUNNER_TEMP/gcp-sa-key.json"
+        run: rm -f android/release.jks android/app/google-services.json
