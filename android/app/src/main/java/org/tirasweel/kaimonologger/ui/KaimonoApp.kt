@@ -265,10 +265,12 @@ fun KaimonoApp() {
                                 stores = uiState.stores,
                                 storeTags = uiState.storeTags,
                                 selectedStoreFilter = uiState.shoppingStoreFilter,
+                                sortOrder = uiState.shoppingSortOrder,
                                 onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onToggleShowChecked = { viewModel.toggleShowChecked() },
                                 onSelectStoreFilter = viewModel::setShoppingStoreFilter,
+                                onSelectSortOrder = viewModel::setShoppingSortOrder,
                                 onOpenStoreDetail = { storeId ->
                                     navController.navigate("stores/$storeId")
                                 },
@@ -287,12 +289,14 @@ fun KaimonoApp() {
                                 items = uiState.items,
                                 selectedStatusFilter = uiState.selectedStatusFilter,
                                 selectedStoreFilter = uiState.itemsStoreFilter,
+                                sortOrder = uiState.consumableSortOrder,
                                 stores = uiState.stores,
                                 storeTags = uiState.storeTags,
                                 onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onSelectStatusFilter = viewModel::setStatusFilter,
                                 onSelectStoreFilter = viewModel::setItemsStoreFilter,
+                                onSelectSortOrder = viewModel::setConsumableSortOrder,
                                 onOpenStoreDetail = { storeId ->
                                     navController.navigate("stores/$storeId")
                                 },
@@ -313,11 +317,13 @@ fun KaimonoApp() {
                                 errorMessage = uiState.errorMessage,
                                 stores = uiState.stores,
                                 storeTags = uiState.storeTags,
+                                sortOrder = uiState.storeSortOrder,
                                 onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onOpenStoreDetail = { storeId ->
                                     navController.navigate("stores/$storeId")
                                 },
+                                onSelectSortOrder = viewModel::setStoreSortOrder,
                                 onCreateTag = viewModel::createStoreTag,
                                 onDeleteTag = viewModel::deleteStoreTag,
                                 onCreateStore = viewModel::createStore,
@@ -332,11 +338,13 @@ fun KaimonoApp() {
                                 errorMessage = uiState.errorMessage,
                                 purchases = uiState.purchases,
                                 selectedStoreFilter = uiState.selectedStoreFilter,
+                                sortOrder = uiState.historySortOrder,
                                 consumables = uiState.items,
                                 stores = uiState.stores,
                                 onOpenSettings = openSettings,
                                 onRetry = { viewModel.refreshAll() },
                                 onSelectStoreFilter = viewModel::setStoreFilter,
+                                onSelectSortOrder = viewModel::setHistorySortOrder,
                                 onRecordPurchase = viewModel::recordPurchase,
                                 onDeletePurchase = viewModel::deletePurchase,
                             )
@@ -407,6 +415,10 @@ fun KaimonoApp() {
                     errorMessage = uiState.storePurchasesErrorMessage,
                     consumables = uiState.items,
                     stores = uiState.stores,
+                    historySortOrder = uiState.historySortOrder,
+                    summarySortOrder = uiState.storeSummarySortOrder,
+                    onSelectHistorySortOrder = viewModel::setHistorySortOrder,
+                    onSelectSummarySortOrder = viewModel::setStoreSummarySortOrder,
                     onLoadPurchases = viewModel::loadStorePurchases,
                     onOpenItemDetail = { itemId ->
                         navController.navigate("consumables/$itemId")

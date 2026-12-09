@@ -51,13 +51,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.ShoppingSortOrder
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.sortShoppingItems
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.ConsumableSearchPicker
+import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StatusPill
 import org.tirasweel.kaimonologger.ui.components.StoreFilter
@@ -79,10 +82,12 @@ fun ShoppingScreen(
     stores: List<StoreDto>,
     storeTags: List<StoreTagDto>,
     selectedStoreFilter: StoreFilter,
+    sortOrder: ShoppingSortOrder,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onToggleShowChecked: () -> Unit,
     onSelectStoreFilter: (StoreFilter) -> Unit,
+    onSelectSortOrder: (ShoppingSortOrder) -> Unit,
     onOpenStoreDetail: (Int) -> Unit,
     onToggleItemChecked: (ShoppingItemDto) -> Unit,
     onAddItem: (
@@ -112,8 +117,13 @@ fun ShoppingScreen(
         shoppingItems.filter { matchesShoppingStoreFilter(it, selectedStoreFilter, storesById) }
     }
     val checkedItems = remember(storeFilteredItems) { storeFilteredItems.filter { it.isChecked } }
-    val visibleItems = remember(storeFilteredItems, showChecked) {
-        if (showChecked) storeFilteredItems else storeFilteredItems.filter { !it.isChecked }
+    val visibleItems = remember(storeFilteredItems, showChecked, sortOrder) {
+        val checkedFiltered = if (showChecked) {
+            storeFilteredItems
+        } else {
+            storeFilteredItems.filter { !it.isChecked }
+        }
+        sortShoppingItems(checkedFiltered, sortOrder)
     }
 
     Scaffold(
@@ -150,6 +160,11 @@ fun ShoppingScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                SortDropdownChip(
+                    selected = sortOrder,
+                    options = ShoppingSortOrder.entries,
+                    onSelect = onSelectSortOrder,
+                )
                 FilterChip(
                     selected = showChecked,
                     onClick = onToggleShowChecked,

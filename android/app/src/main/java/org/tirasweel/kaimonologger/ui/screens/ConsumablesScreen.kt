@@ -47,12 +47,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.ConsumableSortOrder
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.sortConsumables
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
+import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.StatusPill
 import org.tirasweel.kaimonologger.ui.components.StoreFilter
@@ -71,12 +74,14 @@ fun ConsumablesScreen(
     items: List<ItemDto>,
     selectedStatusFilter: String?,
     selectedStoreFilter: StoreFilter,
+    sortOrder: ConsumableSortOrder,
     stores: List<StoreDto>,
     storeTags: List<StoreTagDto>,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onSelectStatusFilter: (String?) -> Unit,
     onSelectStoreFilter: (StoreFilter) -> Unit,
+    onSelectSortOrder: (ConsumableSortOrder) -> Unit,
     onOpenStoreDetail: (Int) -> Unit,
     onOpenDetail: (Int) -> Unit,
     onCreateItem: (
@@ -116,7 +121,14 @@ fun ConsumablesScreen(
     var deleteTarget by remember { mutableStateOf<ItemDto?>(null) }
 
     val storesById = remember(stores) { stores.associateBy { it.id } }
-    val filteredItems = remember(items, selectedStatusFilter, selectedStoreFilter, storesById, searchQuery) {
+    val filteredItems = remember(
+        items,
+        selectedStatusFilter,
+        selectedStoreFilter,
+        storesById,
+        searchQuery,
+        sortOrder,
+    ) {
         val statusFiltered = if (selectedStatusFilter == null) {
             items.filter { it.status != ConsumableStatus.Archived.apiValue }
         } else {
@@ -125,7 +137,7 @@ fun ConsumablesScreen(
         val storeFiltered = statusFiltered.filter {
             matchesItemStoreFilter(it, selectedStoreFilter, storesById)
         }
-        filterConsumables(storeFiltered, searchQuery)
+        sortConsumables(filterConsumables(storeFiltered, searchQuery), sortOrder)
     }
 
     Scaffold(
@@ -178,7 +190,13 @@ fun ConsumablesScreen(
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                SortDropdownChip(
+                    selected = sortOrder,
+                    options = ConsumableSortOrder.entries,
+                    onSelect = onSelectSortOrder,
+                )
                 FilterChip(
                     selected = selectedStatusFilter == null,
                     onClick = { onSelectStatusFilter(null) },

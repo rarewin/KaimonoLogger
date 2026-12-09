@@ -71,10 +71,46 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    fun loadShoppingSortOrder(): ShoppingSortOrder =
+        ShoppingSortOrder.fromKey(prefs.getString(KEY_SHOPPING_SORT, null))
+
+    fun saveShoppingSortOrder(order: ShoppingSortOrder) = saveSortKey(KEY_SHOPPING_SORT, order)
+
+    fun loadConsumableSortOrder(): ConsumableSortOrder =
+        ConsumableSortOrder.fromKey(prefs.getString(KEY_CONSUMABLE_SORT, null))
+
+    fun saveConsumableSortOrder(order: ConsumableSortOrder) = saveSortKey(KEY_CONSUMABLE_SORT, order)
+
+    fun loadStoreSortOrder(): StoreSortOrder =
+        StoreSortOrder.fromKey(prefs.getString(KEY_STORE_SORT, null))
+
+    fun saveStoreSortOrder(order: StoreSortOrder) = saveSortKey(KEY_STORE_SORT, order)
+
+    fun loadHistorySortOrder(): HistorySortOrder =
+        HistorySortOrder.fromKey(prefs.getString(KEY_HISTORY_SORT, null))
+
+    fun saveHistorySortOrder(order: HistorySortOrder) = saveSortKey(KEY_HISTORY_SORT, order)
+
+    fun loadStoreSummarySortOrder(): StoreSummarySortOrder =
+        StoreSummarySortOrder.fromKey(prefs.getString(KEY_STORE_SUMMARY_SORT, null))
+
+    fun saveStoreSummarySortOrder(order: StoreSummarySortOrder) = saveSortKey(KEY_STORE_SUMMARY_SORT, order)
+
+    private fun saveSortKey(prefKey: String, option: SortOption) {
+        prefs.edit()
+            .putString(prefKey, option.key)
+            .apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "kaimono_settings"
         const val KEY_BASE_URL = "base_url"
         const val KEY_API_TOKEN = "api_token"
         const val KEY_FONT_SIZE_PRESET = "font_size_preset"
+        const val KEY_SHOPPING_SORT = "shopping_sort_order"
+        const val KEY_CONSUMABLE_SORT = "consumable_sort_order"
+        const val KEY_STORE_SORT = "store_sort_order"
+        const val KEY_HISTORY_SORT = "history_sort_order"
+        const val KEY_STORE_SUMMARY_SORT = "store_summary_sort_order"
     }
 }

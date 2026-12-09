@@ -36,11 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.HistorySortOrder
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.sortPurchases
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
+import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
 
@@ -51,11 +54,13 @@ fun HistoryScreen(
     errorMessage: String?,
     purchases: List<PurchaseDto>,
     selectedStoreFilter: String?,
+    sortOrder: HistorySortOrder,
     consumables: List<ItemDto>,
     stores: List<StoreDto>,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onSelectStoreFilter: (String?) -> Unit,
+    onSelectSortOrder: (HistorySortOrder) -> Unit,
     onRecordPurchase: (
         itemId: Int?,
         itemName: String?,
@@ -76,12 +81,13 @@ fun HistoryScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<PurchaseDto?>(null) }
 
-    val filteredPurchases = remember(purchases, selectedStoreFilter) {
-        if (selectedStoreFilter == null) {
+    val filteredPurchases = remember(purchases, selectedStoreFilter, sortOrder) {
+        val storeFiltered = if (selectedStoreFilter == null) {
             purchases
         } else {
             purchases.filter { it.storeName == selectedStoreFilter }
         }
+        sortPurchases(storeFiltered, sortOrder)
     }
 
     Scaffold(
@@ -102,14 +108,20 @@ fun HistoryScreen(
                 onRetry = onRetry,
             )
 
-            if (stores.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SortDropdownChip(
+                    selected = sortOrder,
+                    options = HistorySortOrder.entries,
+                    onSelect = onSelectSortOrder,
+                )
+                if (stores.isNotEmpty()) {
                     FilterChip(
                         selected = selectedStoreFilter == null,
                         onClick = { onSelectStoreFilter(null) },

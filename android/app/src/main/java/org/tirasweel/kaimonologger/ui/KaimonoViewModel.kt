@@ -12,12 +12,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.tirasweel.kaimonologger.data.ConnectionTestResult
+import org.tirasweel.kaimonologger.data.ConsumableSortOrder
 import org.tirasweel.kaimonologger.data.FontSizePreset
+import org.tirasweel.kaimonologger.data.HistorySortOrder
 import org.tirasweel.kaimonologger.data.HttpKaimonoApiClient
 import org.tirasweel.kaimonologger.data.KaimonoRepository
 import org.tirasweel.kaimonologger.data.LocalCacheStore
 import org.tirasweel.kaimonologger.data.ServerConfig
 import org.tirasweel.kaimonologger.data.SettingsStore
+import org.tirasweel.kaimonologger.data.ShoppingSortOrder
+import org.tirasweel.kaimonologger.data.StoreSortOrder
+import org.tirasweel.kaimonologger.data.StoreSummarySortOrder
 import org.tirasweel.kaimonologger.data.model.ConsumptionLogCreateRequest
 import org.tirasweel.kaimonologger.data.model.FinishUsingRequest
 import org.tirasweel.kaimonologger.data.model.ItemCreateRequest
@@ -55,9 +60,11 @@ data class KaimonoUiState(
     val shoppingItems: List<ShoppingItemDto> = emptyList(),
     val showCheckedShopping: Boolean = true,
     val shoppingStoreFilter: StoreFilter = StoreFilter.All,
+    val shoppingSortOrder: ShoppingSortOrder = ShoppingSortOrder.PriorityDesc,
     val items: List<ItemDto> = emptyList(),
     val selectedStatusFilter: String? = null,
     val itemsStoreFilter: StoreFilter = StoreFilter.All,
+    val consumableSortOrder: ConsumableSortOrder = ConsumableSortOrder.StatusPriority,
     val selectedItemDetail: ItemDetailDto? = null,
     val isLoadingDetail: Boolean = false,
     val detailErrorMessage: String? = null,
@@ -67,9 +74,12 @@ data class KaimonoUiState(
     val isLoadingStorePurchases: Boolean = false,
     val storePurchasesIsFromCache: Boolean = false,
     val storePurchasesErrorMessage: String? = null,
+    val storeSummarySortOrder: StoreSummarySortOrder = StoreSummarySortOrder.LastPurchasedDesc,
     val purchases: List<PurchaseDto> = emptyList(),
     val selectedStoreFilter: String? = null,
+    val historySortOrder: HistorySortOrder = HistorySortOrder.DateDesc,
     val stores: List<StoreDto> = emptyList(),
+    val storeSortOrder: StoreSortOrder = StoreSortOrder.NameAsc,
     val storeTags: List<StoreTagDto> = emptyList(),
 )
 
@@ -89,6 +99,11 @@ class KaimonoViewModel(
                 serverUrl = config.baseUrl,
                 apiToken = config.apiToken,
                 fontSizePreset = fontSizePreset,
+                shoppingSortOrder = settingsStore.loadShoppingSortOrder(),
+                consumableSortOrder = settingsStore.loadConsumableSortOrder(),
+                storeSortOrder = settingsStore.loadStoreSortOrder(),
+                historySortOrder = settingsStore.loadHistorySortOrder(),
+                storeSummarySortOrder = settingsStore.loadStoreSummarySortOrder(),
                 isConfigured = config.isConfigured,
             )
         }
@@ -100,6 +115,31 @@ class KaimonoViewModel(
     fun setFontSizePreset(preset: FontSizePreset) {
         settingsStore.saveFontSizePreset(preset)
         _uiState.update { it.copy(fontSizePreset = preset) }
+    }
+
+    fun setShoppingSortOrder(order: ShoppingSortOrder) {
+        settingsStore.saveShoppingSortOrder(order)
+        _uiState.update { it.copy(shoppingSortOrder = order) }
+    }
+
+    fun setConsumableSortOrder(order: ConsumableSortOrder) {
+        settingsStore.saveConsumableSortOrder(order)
+        _uiState.update { it.copy(consumableSortOrder = order) }
+    }
+
+    fun setStoreSortOrder(order: StoreSortOrder) {
+        settingsStore.saveStoreSortOrder(order)
+        _uiState.update { it.copy(storeSortOrder = order) }
+    }
+
+    fun setHistorySortOrder(order: HistorySortOrder) {
+        settingsStore.saveHistorySortOrder(order)
+        _uiState.update { it.copy(historySortOrder = order) }
+    }
+
+    fun setStoreSummarySortOrder(order: StoreSummarySortOrder) {
+        settingsStore.saveStoreSummarySortOrder(order)
+        _uiState.update { it.copy(storeSummarySortOrder = order) }
     }
 
     private fun currentConfig(): ServerConfig =
