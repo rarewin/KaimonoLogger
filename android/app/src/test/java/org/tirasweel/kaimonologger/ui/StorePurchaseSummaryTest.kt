@@ -102,4 +102,31 @@ class StorePurchaseSummaryTest {
             sortStoreSummaries(summaries, StoreSummarySortOrder.NameAsc).map { it.displayName },
         )
     }
+
+    @Test
+    fun sortStoreSummariesBreaksDisplayNameTiesByKeyRegardlessOfInputOrder() {
+        val forward = summarizePurchasesByItem(
+            listOf(
+                purchase(id = 1, itemId = 1, itemName = "洗剤", purchasedAt = "2026-12-05", price = 300),
+                purchase(id = 2, itemId = null, itemName = "洗剤", purchasedAt = "2026-12-05", price = 300),
+            ),
+        )
+        val reversed = summarizePurchasesByItem(
+            listOf(
+                purchase(id = 2, itemId = null, itemName = "洗剤", purchasedAt = "2026-12-05", price = 300),
+                purchase(id = 1, itemId = 1, itemName = "洗剤", purchasedAt = "2026-12-05", price = 300),
+            ),
+        )
+
+        StoreSummarySortOrder.entries.forEach { order ->
+            assertEquals(
+                listOf("item:1", "name:洗剤"),
+                sortStoreSummaries(forward, order).map { it.key },
+            )
+            assertEquals(
+                listOf("item:1", "name:洗剤"),
+                sortStoreSummaries(reversed, order).map { it.key },
+            )
+        }
+    }
 }

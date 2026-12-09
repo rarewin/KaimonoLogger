@@ -42,6 +42,7 @@ import org.tirasweel.kaimonologger.data.HistorySortOrder
 import org.tirasweel.kaimonologger.data.StoreSummarySortOrder
 import org.tirasweel.kaimonologger.data.compareJaText
 import org.tirasweel.kaimonologger.data.compareNullableIntAsc
+import org.tirasweel.kaimonologger.data.createJaCollator
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
@@ -103,23 +104,28 @@ fun sortStoreSummaries(
     summaries: List<StoreItemPurchaseSummary>,
     order: StoreSummarySortOrder,
 ): List<StoreItemPurchaseSummary> {
+    val collator = createJaCollator()
     val comparator = when (order) {
         StoreSummarySortOrder.LastPurchasedDesc -> Comparator<StoreItemPurchaseSummary> { a, b ->
             b.lastPurchasedAt.compareTo(a.lastPurchasedAt).takeIf { it != 0 }
                 ?: b.purchaseCount.compareTo(a.purchaseCount).takeIf { it != 0 }
-                ?: compareJaText(a.displayName, b.displayName)
+                ?: compareJaText(a.displayName, b.displayName, collator).takeIf { it != 0 }
+                ?: a.key.compareTo(b.key)
         }
         StoreSummarySortOrder.PurchaseCountDesc -> Comparator { a, b ->
             b.purchaseCount.compareTo(a.purchaseCount).takeIf { it != 0 }
                 ?: b.lastPurchasedAt.compareTo(a.lastPurchasedAt).takeIf { it != 0 }
-                ?: compareJaText(a.displayName, b.displayName)
+                ?: compareJaText(a.displayName, b.displayName, collator).takeIf { it != 0 }
+                ?: a.key.compareTo(b.key)
         }
         StoreSummarySortOrder.MinPriceAsc -> Comparator { a, b ->
             compareNullableIntAsc(a.minPrice, b.minPrice).takeIf { it != 0 }
-                ?: compareJaText(a.displayName, b.displayName)
+                ?: compareJaText(a.displayName, b.displayName, collator).takeIf { it != 0 }
+                ?: a.key.compareTo(b.key)
         }
         StoreSummarySortOrder.NameAsc -> Comparator { a, b ->
-            compareJaText(a.displayName, b.displayName)
+            compareJaText(a.displayName, b.displayName, collator).takeIf { it != 0 }
+                ?: a.key.compareTo(b.key)
         }
     }
     return summaries.sortedWith(comparator)

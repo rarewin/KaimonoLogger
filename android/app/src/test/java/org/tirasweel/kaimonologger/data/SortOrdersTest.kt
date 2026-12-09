@@ -173,4 +173,76 @@ class SortOrdersTest {
         assertEquals(StoreSummarySortOrder.LastPurchasedDesc, StoreSummarySortOrder.fromKey("unknown"))
         assertEquals(HistorySortOrder.PriceAsc, HistorySortOrder.fromKey(HistorySortOrder.PriceAsc.key))
     }
+
+    @Test
+    fun sortStoresHandlesJapaneseHiraganaKatakanaAndDakuten() {
+        val stores = listOf(
+            store(id = 1, name = "くま"),
+            store(id = 2, name = "がっこう"),
+            store(id = 3, name = "キリン"),
+            store(id = 4, name = "かめ"),
+            store(id = 5, name = "かき"),
+        )
+
+        assertEquals(
+            listOf("かき", "がっこう", "かめ", "キリン", "くま"),
+            sortStores(stores, StoreSortOrder.NameAsc).map { it.name },
+        )
+    }
+
+    @Test
+    fun sortTreatsWhitespaceOnlyStringsAsMissingAndPlacesLast() {
+        val shopping = listOf(
+            shoppingItem(id = 1, name = "B品", targetStoreName = "   "),
+            shoppingItem(id = 2, name = "A品", targetStoreName = "スーパー"),
+        )
+        assertEquals(
+            listOf(2, 1),
+            sortShoppingItems(shopping, ShoppingSortOrder.StoreAsc).map { it.id },
+        )
+
+        val consumables = listOf(
+            consumable(id = 1, name = "洗剤", category = "   ", estimatedRunoutDate = "  "),
+            consumable(id = 2, name = "石鹸", category = "日用品", estimatedRunoutDate = "2026-12-20"),
+        )
+        assertEquals(
+            listOf(2, 1),
+            sortConsumables(consumables, ConsumableSortOrder.CategoryAsc).map { it.id },
+        )
+        assertEquals(
+            listOf(2, 1),
+            sortConsumables(consumables, ConsumableSortOrder.RunoutAsc).map { it.id },
+        )
+    }
+
+    @Test
+    fun sortTieBreakersAreAppliedConsistently() {
+        val shopping = listOf(
+            shoppingItem(id = 1, name = "Older", priority = 1, createdAt = "2026-12-01T10:00:00+09:00"),
+            shoppingItem(id = 2, name = "Newer", priority = 1, createdAt = "2026-12-02T10:00:00+09:00"),
+        )
+        assertEquals(
+            listOf(2, 1),
+            sortShoppingItems(shopping, ShoppingSortOrder.PriorityDesc).map { it.id },
+        )
+
+        val consumables = listOf(
+            consumable(id = 1, name = "Later", status = "low", estimatedRunoutDate = "2026-12-20"),
+            consumable(id = 2, name = "NoDate", status = "low", estimatedRunoutDate = null),
+            consumable(id = 3, name = "Sooner", status = "low", estimatedRunoutDate = "2026-12-10"),
+        )
+        assertEquals(
+            listOf(3, 1, 2),
+            sortConsumables(consumables, ConsumableSortOrder.StatusPriority).map { it.id },
+        )
+
+        val purchases = listOf(
+            purchase(id = 1, itemName = "Older", purchasedAt = "2026-12-01", price = 500),
+            purchase(id = 2, itemName = "Newer", purchasedAt = "2026-12-05", price = 500),
+        )
+        assertEquals(
+            listOf(2, 1),
+            sortPurchases(purchases, HistorySortOrder.PriceDesc).map { it.id },
+        )
+    }
 }

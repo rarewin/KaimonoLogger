@@ -97,58 +97,49 @@ enum class StoreSummarySortOrder(
     }
 }
 
-fun compareJaText(a: String, b: String): Int {
-    val collator = Collator.getInstance(Locale.JAPANESE)
+fun createJaCollator(): Collator = Collator.getInstance(Locale.JAPANESE)
+
+fun compareJaText(
+    a: String,
+    b: String,
+    collator: Collator = createJaCollator(),
+): Int {
     val cmp = collator.compare(a, b)
     return if (cmp != 0) cmp else a.lowercase(Locale.JAPANESE).compareTo(b.lowercase(Locale.JAPANESE))
 }
 
-fun compareNonBlankAsc(a: String?, b: String?): Int {
-    val aVal = a?.trim()?.takeIf { it.isNotEmpty() }
-    val bVal = b?.trim()?.takeIf { it.isNotEmpty() }
-    return when {
-        aVal == null && bVal == null -> 0
-        aVal == null -> 1
-        bVal == null -> -1
-        else -> aVal.compareTo(bVal)
-    }
-}
+private fun String?.normalizedOrNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
-fun compareNonBlankDesc(a: String?, b: String?): Int {
-    val aVal = a?.trim()?.takeIf { it.isNotEmpty() }
-    val bVal = b?.trim()?.takeIf { it.isNotEmpty() }
-    return when {
-        aVal == null && bVal == null -> 0
-        aVal == null -> 1
-        bVal == null -> -1
-        else -> bVal.compareTo(aVal)
-    }
-}
-
-fun compareNonBlankJaAsc(a: String?, b: String?): Int {
-    val aVal = a?.trim()?.takeIf { it.isNotEmpty() }
-    val bVal = b?.trim()?.takeIf { it.isNotEmpty() }
-    return when {
-        aVal == null && bVal == null -> 0
-        aVal == null -> 1
-        bVal == null -> -1
-        else -> compareJaText(aVal, bVal)
-    }
-}
-
-fun compareNullableIntAsc(a: Int?, b: Int?): Int = when {
+private inline fun <T> compareNullsLast(
+    a: T?,
+    b: T?,
+    compareValues: (T, T) -> Int,
+): Int = when {
     a == null && b == null -> 0
     a == null -> 1
     b == null -> -1
-    else -> a.compareTo(b)
+    else -> compareValues(a, b)
 }
 
-fun compareNullableIntDesc(a: Int?, b: Int?): Int = when {
-    a == null && b == null -> 0
-    a == null -> 1
-    b == null -> -1
-    else -> b.compareTo(a)
+private fun compareNonBlankAsc(a: String?, b: String?): Int =
+    compareNullsLast(a.normalizedOrNull(), b.normalizedOrNull()) { av, bv -> av.compareTo(bv) }
+
+private fun compareNonBlankDesc(a: String?, b: String?): Int =
+    compareNullsLast(a.normalizedOrNull(), b.normalizedOrNull()) { av, bv -> bv.compareTo(av) }
+
+private fun compareNonBlankJaAsc(
+    a: String?,
+    b: String?,
+    collator: Collator,
+): Int = compareNullsLast(a.normalizedOrNull(), b.normalizedOrNull()) { av, bv ->
+    compareJaText(av, bv, collator)
 }
+
+fun compareNullableIntAsc(a: Int?, b: Int?): Int =
+    compareNullsLast(a, b) { av, bv -> av.compareTo(bv) }
+
+private fun compareNullableIntDesc(a: Int?, b: Int?): Int =
+    compareNullsLast(a, b) { av, bv -> bv.compareTo(av) }
 
 private fun consumableStatusPriority(status: String): Int =
     when (ConsumableStatus.fromApi(status)) {
@@ -159,69 +150,66 @@ private fun consumableStatusPriority(status: String): Int =
     }
 
 fun sortShoppingItems(items: List<ShoppingItemDto>, order: ShoppingSortOrder): List<ShoppingItemDto> {
-    val comparator = when (order) {
-        ShoppingSortOrder.PriorityDesc -> Comparator<ShoppingItemDto> { a, b ->
-            a.isChecked.compareTo(b.isChecked).takeIf { it != 0 }
-                ?: b.priority.compareTo(a.priority).takeIf { it != 0 }
+    val collator = createJaCollator()
+    val secondary: Comparator<ShoppingItemDto> = when (order) {
+        ShoppingSortOrder.PriorityDesc -> Comparator { a, b ->
+            b.priority.compareTo(a.priority).takeIf { it != 0 }
                 ?: b.createdAt.compareTo(a.createdAt).takeIf { it != 0 }
                 ?: b.id.compareTo(a.id)
         }
         ShoppingSortOrder.NameAsc -> Comparator { a, b ->
-            a.isChecked.compareTo(b.isChecked).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+            compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ShoppingSortOrder.StoreAsc -> Comparator { a, b ->
-            a.isChecked.compareTo(b.isChecked).takeIf { it != 0 }
-                ?: compareNonBlankJaAsc(a.targetStoreName, b.targetStoreName).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+            compareNonBlankJaAsc(a.targetStoreName, b.targetStoreName, collator).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ShoppingSortOrder.CreatedDesc -> Comparator { a, b ->
-            a.isChecked.compareTo(b.isChecked).takeIf { it != 0 }
-                ?: b.createdAt.compareTo(a.createdAt).takeIf { it != 0 }
+            b.createdAt.compareTo(a.createdAt).takeIf { it != 0 }
                 ?: b.id.compareTo(a.id)
         }
         ShoppingSortOrder.CreatedAsc -> Comparator { a, b ->
-            a.isChecked.compareTo(b.isChecked).takeIf { it != 0 }
-                ?: a.createdAt.compareTo(b.createdAt).takeIf { it != 0 }
+            a.createdAt.compareTo(b.createdAt).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
     }
-    return items.sortedWith(comparator)
+    return items.sortedWith(compareBy<ShoppingItemDto> { it.isChecked }.then(secondary))
 }
 
 fun sortConsumables(items: List<ItemDto>, order: ConsumableSortOrder): List<ItemDto> {
+    val collator = createJaCollator()
     val comparator = when (order) {
         ConsumableSortOrder.StatusPriority -> Comparator<ItemDto> { a, b ->
             consumableStatusPriority(a.status).compareTo(consumableStatusPriority(b.status)).takeIf { it != 0 }
                 ?: compareNonBlankAsc(a.estimatedRunoutDate, b.estimatedRunoutDate).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ConsumableSortOrder.RunoutAsc -> Comparator { a, b ->
             compareNonBlankAsc(a.estimatedRunoutDate, b.estimatedRunoutDate).takeIf { it != 0 }
                 ?: consumableStatusPriority(a.status).compareTo(consumableStatusPriority(b.status)).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ConsumableSortOrder.LastPurchasedDesc -> Comparator { a, b ->
             compareNonBlankDesc(a.lastPurchasedAt, b.lastPurchasedAt).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ConsumableSortOrder.NameAsc -> Comparator { a, b ->
-            compareJaText(a.name, b.name).takeIf { it != 0 }
+            compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ConsumableSortOrder.CategoryAsc -> Comparator { a, b ->
-            compareNonBlankJaAsc(a.category, b.category).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+            compareNonBlankJaAsc(a.category, b.category, collator).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         ConsumableSortOrder.PriceAsc -> Comparator { a, b ->
             compareNullableIntAsc(a.lastPrice, b.lastPrice).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
     }
@@ -229,13 +217,14 @@ fun sortConsumables(items: List<ItemDto>, order: ConsumableSortOrder): List<Item
 }
 
 fun sortStores(stores: List<StoreDto>, order: StoreSortOrder): List<StoreDto> {
+    val collator = createJaCollator()
     val comparator = when (order) {
         StoreSortOrder.NameAsc -> Comparator<StoreDto> { a, b ->
-            compareJaText(a.name, b.name).takeIf { it != 0 }
+            compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
         StoreSortOrder.NameDesc -> Comparator { a, b ->
-            compareJaText(b.name, a.name).takeIf { it != 0 }
+            compareJaText(b.name, a.name, collator).takeIf { it != 0 }
                 ?: b.id.compareTo(a.id)
         }
         StoreSortOrder.CreatedDesc -> Comparator { a, b ->
@@ -244,7 +233,7 @@ fun sortStores(stores: List<StoreDto>, order: StoreSortOrder): List<StoreDto> {
         }
         StoreSortOrder.TagCountDesc -> Comparator { a, b ->
             b.storeTags.size.compareTo(a.storeTags.size).takeIf { it != 0 }
-                ?: compareJaText(a.name, b.name).takeIf { it != 0 }
+                ?: compareJaText(a.name, b.name, collator).takeIf { it != 0 }
                 ?: a.id.compareTo(b.id)
         }
     }
@@ -252,6 +241,7 @@ fun sortStores(stores: List<StoreDto>, order: StoreSortOrder): List<StoreDto> {
 }
 
 fun sortPurchases(purchases: List<PurchaseDto>, order: HistorySortOrder): List<PurchaseDto> {
+    val collator = createJaCollator()
     val comparator = when (order) {
         HistorySortOrder.DateDesc -> Comparator<PurchaseDto> { a, b ->
             b.purchasedAt.compareTo(a.purchasedAt).takeIf { it != 0 }
@@ -274,7 +264,7 @@ fun sortPurchases(purchases: List<PurchaseDto>, order: HistorySortOrder): List<P
                 ?: b.id.compareTo(a.id)
         }
         HistorySortOrder.NameAsc -> Comparator { a, b ->
-            compareJaText(a.itemName, b.itemName).takeIf { it != 0 }
+            compareJaText(a.itemName, b.itemName, collator).takeIf { it != 0 }
                 ?: b.purchasedAt.compareTo(a.purchasedAt).takeIf { it != 0 }
                 ?: b.id.compareTo(a.id)
         }

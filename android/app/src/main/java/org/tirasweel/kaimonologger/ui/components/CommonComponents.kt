@@ -500,14 +500,16 @@ fun <T : SortOption> SortDropdownChip(
             options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label) },
-                    leadingIcon = if (option == selected) {
-                        { Icon(Icons.Default.Check, contentDescription = null) }
+                    trailingIcon = if (option == selected) {
+                        { Icon(Icons.Default.Check, contentDescription = "選択中") }
                     } else {
                         null
                     },
                     onClick = {
                         expanded = false
-                        onSelect(option)
+                        if (option != selected) {
+                            onSelect(option)
+                        }
                     },
                 )
             }
