@@ -48,11 +48,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.ConsumableSortOrder
+import org.tirasweel.kaimonologger.data.extractAllCategories
+import org.tirasweel.kaimonologger.data.finalizeCategories
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.parseCategories
 import org.tirasweel.kaimonologger.data.sortConsumables
+import org.tirasweel.kaimonologger.ui.components.CategoryTagInputField
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
 import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
@@ -249,9 +253,11 @@ fun ConsumablesScreen(
     }
 
     if (showCreateDialog) {
+        val allCategories = remember(items) { extractAllCategories(items) }
         CreateConsumableDialog(
             stores = stores,
             availableTags = storeTags.map { it.name },
+            allCategories = allCategories,
             onConfirm = { name, cat, st, note, runout, cycle, store, memo, tags ->
                 onCreateItem(name, cat, st, note, runout, cycle, store, memo, tags)
                 showCreateDialog = false
@@ -354,9 +360,12 @@ private fun ConsumableCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (item.category.isNotBlank()) {
+                    val categoryLabel = remember(item.category) {
+                        parseCategories(item.category).joinToString("・")
+                    }
+                    if (categoryLabel.isNotEmpty()) {
                         Text(
-                            text = item.category,
+                            text = categoryLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -478,6 +487,7 @@ private fun ConsumableCard(
 private fun CreateConsumableDialog(
     stores: List<StoreDto>,
     availableTags: List<String>,
+    allCategories: List<String>,
     onConfirm: (
         name: String,
         category: String,
@@ -492,7 +502,8 @@ private fun CreateConsumableDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
+    var selectedCategories by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pendingCategory by remember { mutableStateOf("") }
     var status by remember { mutableStateOf(ConsumableStatus.InStock) }
     var remainingNote by remember { mutableStateOf("") }
     var runoutDate by remember { mutableStateOf("") }
@@ -518,12 +529,13 @@ private fun CreateConsumableDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text("カテゴリ（任意）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                CategoryTagInputField(
+                    selectedCategories = selectedCategories,
+                    pendingInput = pendingCategory,
+                    allCategories = allCategories,
+                    onSelectedCategoriesChange = { selectedCategories = it },
+                    onPendingInputChange = { pendingCategory = it },
+                    label = "カテゴリ（任意・カンマ/スペース区切りで複数可）",
                 )
                 Text("在庫状態", style = MaterialTheme.typography.labelMedium)
                 Row(
@@ -592,7 +604,7 @@ private fun CreateConsumableDialog(
                 onClick = {
                     onConfirm(
                         name,
-                        category,
+                        finalizeCategories(selectedCategories, pendingCategory),
                         status.apiValue,
                         remainingNote,
                         runoutDate.ifBlank { null },

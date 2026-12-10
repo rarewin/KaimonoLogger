@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.extractAllCategories
+import org.tirasweel.kaimonologger.data.finalizeCategories
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ConsumptionLogDto
 import org.tirasweel.kaimonologger.data.model.ItemDetailDto
@@ -51,9 +54,12 @@ import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.PurchaseDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
+import org.tirasweel.kaimonologger.data.parseCategories
+import org.tirasweel.kaimonologger.ui.components.CategoryTagInputField
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
 import org.tirasweel.kaimonologger.ui.components.RecordPurchaseDialog
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
+import org.tirasweel.kaimonologger.ui.components.StatusPill
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
 import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 import java.time.LocalDate
@@ -169,14 +175,25 @@ fun ConsumableDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(item.name, style = MaterialTheme.typography.titleLarge)
-                            if (item.category.isNotBlank()) {
-                                Text(
-                                    text = item.category,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            val categories = remember(item.category) { parseCategories(item.category) }
+                            if (categories.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    categories.forEach { category ->
+                                        StatusPill(
+                                            label = category,
+                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                }
                             }
                         }
                         Badge { Text(status.label) }
@@ -332,10 +349,12 @@ fun ConsumableDetailScreen(
     }
 
     if (showEditDialog) {
+        val allCategories = remember(allConsumables) { extractAllCategories(allConsumables) }
         EditConsumableDialog(
             item = item,
             stores = stores,
             availableTags = storeTags.map { it.name },
+            allCategories = allCategories,
             onConfirm = { name, cat, st, note, runout, cycle, store, memo, tags ->
                 onEditItem(item.id, name, cat, st, note, runout, cycle, store, memo, tags)
                 onDismissEditDialog()
@@ -721,6 +740,7 @@ private fun EditConsumableDialog(
     item: ItemDto,
     stores: List<StoreDto>,
     availableTags: List<String>,
+    allCategories: List<String>,
     onConfirm: (
         name: String,
         category: String,
@@ -735,7 +755,8 @@ private fun EditConsumableDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(item.name) }
-    var category by remember { mutableStateOf(item.category) }
+    var selectedCategories by remember { mutableStateOf(parseCategories(item.category)) }
+    var pendingCategory by remember { mutableStateOf("") }
     var status by remember { mutableStateOf(ConsumableStatus.fromApi(item.status)) }
     var remainingNote by remember { mutableStateOf(item.remainingNote) }
     var runoutDate by remember { mutableStateOf(item.estimatedRunoutDate.orEmpty()) }
@@ -761,12 +782,12 @@ private fun EditConsumableDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text("カテゴリ") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                CategoryTagInputField(
+                    selectedCategories = selectedCategories,
+                    pendingInput = pendingCategory,
+                    allCategories = allCategories,
+                    onSelectedCategoriesChange = { selectedCategories = it },
+                    onPendingInputChange = { pendingCategory = it },
                 )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -834,7 +855,7 @@ private fun EditConsumableDialog(
                 onClick = {
                     onConfirm(
                         name,
-                        category,
+                        finalizeCategories(selectedCategories, pendingCategory),
                         status.apiValue,
                         remainingNote,
                         runoutDate.ifBlank { null },
