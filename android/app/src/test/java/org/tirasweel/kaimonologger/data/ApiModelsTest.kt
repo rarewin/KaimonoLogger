@@ -8,6 +8,8 @@ import org.junit.Test
 import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.KaimonoJson
+import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
+import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
 
 class ApiModelsTest {
@@ -113,5 +115,46 @@ class ApiModelsTest {
         )
         assertEquals("イオン", store.name)
         assertEquals(listOf("スーパー", "ドラッグストア"), store.storeTags)
+    }
+
+    @Test
+    fun serializeSpotShoppingCreateRequestOmitsNullItemId() {
+        val req = ShoppingItemCreateRequest(
+            itemId = null,
+            name = "りんご",
+            storeTags = listOf("スーパー"),
+        )
+        val encoded = KaimonoJson.encodeToString(ShoppingItemCreateRequest.serializer(), req)
+        assertFalse(encoded.contains("\"item_id\""))
+        assertTrue(encoded.contains("\"name\":\"りんご\""))
+        assertTrue(encoded.contains("\"store_tags\":[\"スーパー\"]"))
+    }
+
+    @Test
+    fun deserializeSpotShoppingItemDtoWithNullItemId() {
+        val raw = """
+            {
+              "id": 9,
+              "item_id": null,
+              "item_name": null,
+              "name": "りんご",
+              "quantity": "3個",
+              "target_store_id": null,
+              "target_store_name": null,
+              "store_tags": ["スーパー"],
+              "priority": 0,
+              "note": "紅玉",
+              "is_checked": false,
+              "created_at": "2026-12-13T10:00:00+09:00",
+              "checked_at": null
+            }
+        """.trimIndent()
+        val dto = KaimonoJson.decodeFromString(ShoppingItemDto.serializer(), raw)
+        assertEquals(9, dto.id)
+        assertNull(dto.itemId)
+        assertNull(dto.itemName)
+        assertEquals("りんご", dto.name)
+        assertEquals("3個", dto.quantity)
+        assertEquals(listOf("スーパー"), dto.storeTags)
     }
 }

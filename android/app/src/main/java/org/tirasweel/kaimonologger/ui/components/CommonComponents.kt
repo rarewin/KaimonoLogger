@@ -213,10 +213,12 @@ fun ConsumableSearchPicker(
     consumables: List<ItemDto>,
     selectedItem: ItemDto?,
     onSelect: (ItemDto?) -> Unit,
+    initialQuery: String = "",
+    onUseQueryAsFreeText: ((String) -> Unit)? = null,
 ) {
     if (consumables.isEmpty()) return
 
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
     val filtered = remember(consumables, query) {
         filterConsumables(consumables, query)
     }
@@ -258,14 +260,37 @@ fun ConsumableSearchPicker(
         modifier = Modifier.fillMaxWidth(),
     )
 
+    val trimmedQuery = query.trim()
+    val freeTextHandler = if (onUseQueryAsFreeText != null && trimmedQuery.isNotEmpty()) {
+        onUseQueryAsFreeText
+    } else {
+        null
+    }
+
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         if (filtered.isEmpty()) {
-            Text(
-                text = "一致する消耗品がありません（下の品目名で自由入力できます）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(10.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = if (freeTextHandler != null) {
+                        "一致する消耗品がありません"
+                    } else {
+                        "一致する消耗品がありません（下の品目名で自由入力できます）"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (freeTextHandler != null) {
+                    SpotItemInputButton(
+                        query = trimmedQuery,
+                        onClick = { freeTextHandler(trimmedQuery) },
+                    )
+                }
+            }
         } else {
             Column(
                 modifier = Modifier
@@ -316,6 +341,23 @@ fun ConsumableSearchPicker(
                 }
             }
         }
+    }
+
+    if (filtered.isNotEmpty() && freeTextHandler != null) {
+        SpotItemInputButton(
+            query = trimmedQuery,
+            onClick = { freeTextHandler(trimmedQuery) },
+        )
+    }
+}
+
+@Composable
+private fun SpotItemInputButton(
+    query: String,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick) {
+        Text("「$query」をスポット品目として入力")
     }
 }
 

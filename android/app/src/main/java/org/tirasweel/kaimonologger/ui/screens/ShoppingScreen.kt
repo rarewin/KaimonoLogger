@@ -1,6 +1,7 @@
 package org.tirasweel.kaimonologger.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,16 +24,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -52,6 +57,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.ShoppingSortOrder
+import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
@@ -68,8 +74,104 @@ import org.tirasweel.kaimonologger.ui.components.StoreFilterBar
 import org.tirasweel.kaimonologger.ui.components.StoreSelectorField
 import org.tirasweel.kaimonologger.ui.components.StoreTagsSelector
 import org.tirasweel.kaimonologger.ui.components.UnconfiguredBanner
+import org.tirasweel.kaimonologger.ui.components.filterConsumables
 import org.tirasweel.kaimonologger.ui.components.matchesShoppingStoreFilter
 import java.time.LocalDate
+
+enum class ShoppingAddMode(val label: String) {
+    FreeInput("自由入力"),
+    FromConsumable("消耗品から選ぶ"),
+}
+
+/** State holder for the shopping list item creation dialog. */
+data class AddShoppingItemFormState(
+    val mode: ShoppingAddMode = ShoppingAddMode.FreeInput,
+    val selectedItem: ItemDto? = null,
+    val name: String = "",
+    val quantity: String = "1",
+    val storeName: String = "",
+    val selectedTags: Set<String> = emptySet(),
+    val urgent: Boolean = false,
+    val note: String = "",
+) {
+    val canSubmit: Boolean
+        get() = name.isNotBlank() || selectedItem != null
+
+    val isSpotItem: Boolean
+        get() = selectedItem == null
+
+    fun withName(newName: String): AddShoppingItemFormState {
+        val nextSelected = if (selectedItem != null && newName != selectedItem.name) {
+            null
+        } else {
+            selectedItem
+        }
+        return copy(name = newName, selectedItem = nextSelected)
+    }
+
+    fun withSelectedConsumable(item: ItemDto?): AddShoppingItemFormState {
+        if (item == null) {
+            return copy(selectedItem = null)
+        }
+        return copy(
+            mode = ShoppingAddMode.FreeInput,
+            selectedItem = item,
+            name = item.name,
+            storeName = if (storeName.isBlank() && !item.defaultStoreName.isNullOrBlank()) {
+                item.defaultStoreName
+            } else {
+                storeName
+            },
+            selectedTags = if (selectedTags.isEmpty() && item.storeTags.isNotEmpty()) {
+                item.storeTags.toSet()
+            } else {
+                selectedTags
+            },
+        )
+    }
+
+    fun withSpotQuery(query: String): AddShoppingItemFormState =
+        copy(
+            mode = ShoppingAddMode.FreeInput,
+            selectedItem = null,
+            name = query.trim(),
+        )
+
+    fun withMode(newMode: ShoppingAddMode): AddShoppingItemFormState =
+        copy(mode = newMode)
+
+    fun withToggledTag(tag: String): AddShoppingItemFormState =
+        copy(
+            selectedTags = if (tag in selectedTags) {
+                selectedTags - tag
+            } else {
+                selectedTags + tag
+            },
+        )
+}
+
+/** Suggests matching registered consumables while typing a free-text shopping item name. */
+fun suggestConsumablesForInput(
+    consumables: List<ItemDto>,
+    nameInput: String,
+    selectedItem: ItemDto?,
+    maxCount: Int = 5,
+): List<ItemDto> {
+    if (selectedItem != null || nameInput.trim().isEmpty()) return emptyList()
+    return filterConsumables(consumables, nameInput).take(maxCount)
+}
+
+/** Builds batch checkout items, setting restockItem only for entries linked to a consumable master item. */
+fun buildCheckoutItemRequests(
+    checkedItems: List<ShoppingItemDto>,
+    priceInputs: Map<Int, String>,
+): List<ShoppingCheckoutItemRequest> = checkedItems.map { item ->
+    ShoppingCheckoutItemRequest(
+        shoppingId = item.id,
+        price = priceInputs[item.id]?.trim()?.toIntOrNull(),
+        restockItem = item.itemId != null,
+    )
+}
 
 @Composable
 fun ShoppingScreen(
@@ -309,6 +411,13 @@ private fun ShoppingItemCard(
                         },
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (item.itemId == null) {
+                        StatusPill(
+                            label = "スポット",
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                     if (item.quantity.isNotBlank() && item.quantity != "1") {
                         StatusPill(
                             label = item.quantity,
@@ -370,13 +479,10 @@ private fun AddShoppingItemDialog(
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedItem by remember { mutableStateOf<ItemDto?>(null) }
-    var name by remember { mutableStateOf("") }
-    var quantity by remember { mutableStateOf("1") }
-    var storeName by remember { mutableStateOf("") }
-    var selectedTags by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var urgent by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("") }
+    var form by remember { mutableStateOf(AddShoppingItemFormState()) }
+    val suggestions = remember(consumables, form.name, form.selectedItem) {
+        suggestConsumablesForInput(consumables, form.name, form.selectedItem)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -388,88 +494,174 @@ private fun AddShoppingItemDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsumableSearchPicker(
-                    consumables = consumables,
-                    selectedItem = selectedItem,
-                    onSelect = { item ->
-                        selectedItem = item
-                        if (item != null) {
-                            name = item.name
-                            if (storeName.isBlank() && !item.defaultStoreName.isNullOrBlank()) {
-                                storeName = item.defaultStoreName
-                            }
-                            if (selectedTags.isEmpty() && item.storeTags.isNotEmpty()) {
-                                selectedTags = item.storeTags.toSet()
-                            }
-                        }
-                    },
-                )
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        if (selectedItem != null && it != selectedItem?.name) {
-                            selectedItem = null
-                        }
-                    },
-                    label = { Text("品目名 *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = quantity,
-                    onValueChange = { quantity = it },
-                    label = { Text("数量") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                StoreSelectorField(
-                    value = storeName,
-                    onValueChange = { storeName = it },
-                    label = "特定の購入予定店（任意）",
-                    stores = stores,
-                )
-                StoreTagsSelector(
-                    availableTags = availableTags,
-                    selectedTags = selectedTags,
-                    onToggleTag = { tag ->
-                        selectedTags = if (tag in selectedTags) {
-                            selectedTags - tag
-                        } else {
-                            selectedTags + tag
-                        }
-                    },
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("急ぎで買う", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = urgent, onCheckedChange = { urgent = it })
+                if (consumables.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = form.mode == ShoppingAddMode.FreeInput,
+                            onClick = { form = form.withMode(ShoppingAddMode.FreeInput) },
+                            label = { Text(ShoppingAddMode.FreeInput.label) },
+                        )
+                        FilterChip(
+                            selected = form.mode == ShoppingAddMode.FromConsumable,
+                            onClick = { form = form.withMode(ShoppingAddMode.FromConsumable) },
+                            label = { Text("${ShoppingAddMode.FromConsumable.label} (${consumables.size})") },
+                        )
+                    }
                 }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("メモ（任意）") },
-                    maxLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+
+                if (form.mode == ShoppingAddMode.FromConsumable && consumables.isNotEmpty()) {
+                    ConsumableSearchPicker(
+                        consumables = consumables,
+                        selectedItem = form.selectedItem,
+                        onSelect = { item -> form = form.withSelectedConsumable(item) },
+                        initialQuery = if (form.selectedItem == null) form.name else "",
+                        onUseQueryAsFreeText = { query -> form = form.withSpotQuery(query) },
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = form.name,
+                        onValueChange = { form = form.withName(it) },
+                        label = { Text("品目名 *") },
+                        placeholder = { Text("例: りんご、単3電池") },
+                        supportingText = {
+                            Text(
+                                when {
+                                    form.selectedItem != null -> "消耗品マスタと紐づけ済み"
+                                    form.name.isNotBlank() -> "スポット品目として追加します"
+                                    else -> "消耗品に未登録の品目もそのまま追加できます"
+                                },
+                            )
+                        },
+                        trailingIcon = {
+                            if (form.name.isNotEmpty()) {
+                                IconButton(onClick = { form = form.withName("") }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "品目名をクリア")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    val selected = form.selectedItem
+                    if (selected != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { form = form.withSelectedConsumable(null) },
+                            label = { Text("消耗品: ${selected.name} (タップで解除)") },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "選択解除",
+                                )
+                            },
+                        )
+                    } else if (suggestions.isNotEmpty()) {
+                        Text(
+                            text = "登録済み消耗品と紐づける（任意）",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 120.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                suggestions.forEachIndexed { index, item ->
+                                    val statusLabel = ConsumableStatus.fromApi(item.status).label
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                form = form.withSelectedConsumable(item)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            val sub = buildList {
+                                                if (item.category.isNotBlank()) add(item.category)
+                                                add(statusLabel)
+                                                if (!item.defaultStoreName.isNullOrBlank()) {
+                                                    add(item.defaultStoreName)
+                                                }
+                                            }.joinToString(" / ")
+                                            Text(
+                                                text = sub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    if (index < suggestions.lastIndex) {
+                                        HorizontalDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = form.quantity,
+                        onValueChange = { form = form.copy(quantity = it) },
+                        label = { Text("数量") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    StoreSelectorField(
+                        value = form.storeName,
+                        onValueChange = { form = form.copy(storeName = it) },
+                        label = "特定の購入予定店（任意）",
+                        stores = stores,
+                    )
+                    StoreTagsSelector(
+                        availableTags = availableTags,
+                        selectedTags = form.selectedTags,
+                        onToggleTag = { tag -> form = form.withToggledTag(tag) },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("急ぎで買う", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = form.urgent,
+                            onCheckedChange = { form = form.copy(urgent = it) },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = form.note,
+                        onValueChange = { form = form.copy(note = it) },
+                        label = { Text("メモ（任意）") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() || selectedItem != null,
+                enabled = form.canSubmit,
                 onClick = {
                     onConfirm(
-                        name.ifBlank { null },
-                        selectedItem?.id,
-                        quantity,
-                        storeName.ifBlank { null },
-                        if (urgent) 1 else 0,
-                        note,
-                        selectedTags.toList(),
+                        form.name.ifBlank { null },
+                        form.selectedItem?.id,
+                        form.quantity,
+                        form.storeName.ifBlank { null },
+                        if (form.urgent) 1 else 0,
+                        form.note,
+                        form.selectedTags.toList(),
                     )
                 },
             ) {
@@ -527,13 +719,15 @@ private fun CheckoutDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(item.name, style = MaterialTheme.typography.bodyMedium)
-                            if (!item.targetStoreName.isNullOrBlank()) {
-                                Text(
-                                    text = item.targetStoreName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            val subInfo = buildList {
+                                if (!item.targetStoreName.isNullOrBlank()) add(item.targetStoreName)
+                                add(if (item.itemId != null) "消耗品・在庫補充" else "スポット・履歴のみ")
+                            }.joinToString(" ・ ")
+                            Text(
+                                text = subInfo,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedTextField(
@@ -551,13 +745,7 @@ private fun CheckoutDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val checkoutItems = checkedItems.map { item ->
-                        ShoppingCheckoutItemRequest(
-                            shoppingId = item.id,
-                            price = priceInputs[item.id]?.trim()?.toIntOrNull(),
-                            restockItem = true,
-                        )
-                    }
+                    val checkoutItems = buildCheckoutItemRequests(checkedItems, priceInputs)
                     onConfirm(purchasedAt, defaultStoreName.ifBlank { null }, checkoutItems)
                 },
             ) {
