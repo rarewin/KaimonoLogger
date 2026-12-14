@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,18 +54,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.data.MAX_CATEGORY_LENGTH
 import org.tirasweel.kaimonologger.data.SortOption
 import org.tirasweel.kaimonologger.data.addCategoryTag
 import org.tirasweel.kaimonologger.data.commitPendingCategoryInput
+import org.tirasweel.kaimonologger.data.finalizeCategories
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.data.parseCategories
 import org.tirasweel.kaimonologger.data.suggestCategories
 import java.time.LocalDate
+import java.util.Locale
 
 fun filterConsumables(consumables: List<ItemDto>, query: String): List<ItemDto> {
     val trimmed = query.trim()
@@ -302,7 +309,8 @@ fun ConsumableSearchPicker(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             val sub = buildList {
-                                if (item.category.isNotBlank()) add(item.category)
+                                val categoryLabel = parseCategories(item.category).joinToString("・")
+                                if (categoryLabel.isNotEmpty()) add(categoryLabel)
                                 add(statusLabel)
                                 if (!item.defaultStoreName.isNullOrBlank()) add(item.defaultStoreName)
                             }.joinToString(" / ")
@@ -540,13 +548,29 @@ fun CategoryTagInputField(
         suggestCategories(allCategories, selectedCategories, pendingInput)
     }
     val trimmedPending = pendingInput.trim()
+    val normalizedPending = trimmedPending.lowercase(Locale.JAPANESE)
     val canAddNew = trimmedPending.isNotEmpty() &&
-        selectedCategories.none { it.equals(trimmedPending, ignoreCase = true) } &&
-        suggestions.none { it.equals(trimmedPending, ignoreCase = true) }
+        selectedCategories.none { it.lowercase(Locale.JAPANESE) == normalizedPending } &&
+        allCategories.none { it.lowercase(Locale.JAPANESE) == normalizedPending }
+
+    val formattedLength = remember(selectedCategories, pendingInput) {
+        finalizeCategories(selectedCategories, pendingInput).length
+    }
+    val isOverLimit = formattedLength > MAX_CATEGORY_LENGTH
+
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(pendingInput, TextRange(pendingInput.length)))
+    }
+    LaunchedEffect(pendingInput) {
+        if (pendingInput != textFieldValue.text) {
+            textFieldValue = TextFieldValue(pendingInput, TextRange(pendingInput.length))
+        }
+    }
 
     val commitCurrentInput: () -> Unit = {
         if (pendingInput.isNotBlank()) {
             onSelectedCategoriesChange(addCategoryTag(selectedCategories, pendingInput))
+            textFieldValue = TextFieldValue("")
             onPendingInputChange("")
         }
     }
@@ -577,20 +601,38 @@ fun CategoryTagInputField(
         }
 
         OutlinedTextField(
-            value = pendingInput,
+            value = textFieldValue,
             onValueChange = { newValue ->
+                if (newValue.composition != null) {
+                    textFieldValue = newValue
+                    onPendingInputChange(newValue.text)
+                    return@OutlinedTextField
+                }
                 val (nextSelected, nextPending) = commitPendingCategoryInput(
                     selectedCategories,
-                    newValue,
+                    newValue.text,
                 )
                 if (nextSelected != selectedCategories) {
                     onSelectedCategoriesChange(nextSelected)
+                }
+                textFieldValue = if (nextPending == newValue.text) {
+                    newValue
+                } else {
+                    TextFieldValue(nextPending, TextRange(nextPending.length))
                 }
                 onPendingInputChange(nextPending)
             },
             label = { Text(label) },
             placeholder = { Text("例: 日用品, 洗濯") },
             singleLine = true,
+            isError = isOverLimit,
+            supportingText = if (isOverLimit) {
+                {
+                    Text("カテゴリは合計${MAX_CATEGORY_LENGTH}文字以内にしてください（現在 ${formattedLength}文字）")
+                }
+            } else {
+                null
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { commitCurrentInput() }),
             trailingIcon = {
@@ -617,6 +659,7 @@ fun CategoryTagInputField(
                     SuggestionChip(
                         onClick = {
                             onSelectedCategoriesChange(addCategoryTag(selectedCategories, candidate))
+                            textFieldValue = TextFieldValue("")
                             onPendingInputChange("")
                         },
                         label = { Text(candidate) },

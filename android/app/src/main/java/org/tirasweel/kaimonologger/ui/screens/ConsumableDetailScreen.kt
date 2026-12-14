@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.extractAllCategories
 import org.tirasweel.kaimonologger.data.finalizeCategories
+import org.tirasweel.kaimonologger.data.isCategoryLengthValid
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ConsumptionLogDto
 import org.tirasweel.kaimonologger.data.model.ItemDetailDto
@@ -851,7 +852,7 @@ private fun EditConsumableDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && isCategoryLengthValid(selectedCategories, pendingCategory),
                 onClick = {
                     onConfirm(
                         name,

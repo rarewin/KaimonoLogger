@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.ConsumableSortOrder
 import org.tirasweel.kaimonologger.data.extractAllCategories
 import org.tirasweel.kaimonologger.data.finalizeCategories
+import org.tirasweel.kaimonologger.data.isCategoryLengthValid
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
@@ -370,6 +372,7 @@ private fun ConsumableCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 120.dp),
                         )
                     }
                     StatusPill(
@@ -600,7 +603,7 @@ private fun CreateConsumableDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && isCategoryLengthValid(selectedCategories, pendingCategory),
                 onClick = {
                     onConfirm(
                         name,

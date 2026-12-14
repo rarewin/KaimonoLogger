@@ -3,17 +3,17 @@ package org.tirasweel.kaimonologger.data
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import java.util.Locale
 
+const val MAX_CATEGORY_LENGTH = 100
+
 private val CATEGORY_SEPARATORS = charArrayOf(',', '、', '，', ' ', '　')
 
-fun parseCategories(raw: String): List<String> {
-    if (raw.isBlank()) return emptyList()
+private fun normalizeCategoryTokens(tokens: Iterable<String>): List<String> {
     val result = mutableListOf<String>()
     val seen = HashSet<String>()
-    raw.split(*CATEGORY_SEPARATORS).forEach { token ->
-        val trimmed = token.trim()
-        if (trimmed.isNotEmpty()) {
-            val key = trimmed.lowercase(Locale.JAPANESE)
-            if (seen.add(key)) {
+    tokens.forEach { raw ->
+        raw.split(*CATEGORY_SEPARATORS).forEach { token ->
+            val trimmed = token.trim()
+            if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase(Locale.JAPANESE))) {
                 result.add(trimmed)
             }
         }
@@ -21,34 +21,14 @@ fun parseCategories(raw: String): List<String> {
     return result
 }
 
-fun formatCategories(categories: List<String>): String {
-    val normalized = mutableListOf<String>()
-    val seen = HashSet<String>()
-    categories.forEach { raw ->
-        parseCategories(raw).forEach { token ->
-            val key = token.lowercase(Locale.JAPANESE)
-            if (seen.add(key)) {
-                normalized.add(token)
-            }
-        }
-    }
-    return normalized.joinToString(", ")
-}
+fun parseCategories(raw: String): List<String> =
+    if (raw.isBlank()) emptyList() else normalizeCategoryTokens(listOf(raw))
 
-fun addCategoryTag(selected: List<String>, rawTag: String): List<String> {
-    val result = mutableListOf<String>()
-    val seen = HashSet<String>()
-    (selected + parseCategories(rawTag)).forEach { token ->
-        val trimmed = token.trim()
-        if (trimmed.isNotEmpty()) {
-            val key = trimmed.lowercase(Locale.JAPANESE)
-            if (seen.add(key)) {
-                result.add(trimmed)
-            }
-        }
-    }
-    return result
-}
+fun formatCategories(categories: List<String>): String =
+    normalizeCategoryTokens(categories).joinToString(", ")
+
+fun addCategoryTag(selected: List<String>, rawTag: String): List<String> =
+    normalizeCategoryTokens(selected + rawTag)
 
 fun commitPendingCategoryInput(
     selected: List<String>,
@@ -63,6 +43,9 @@ fun commitPendingCategoryInput(
 
 fun finalizeCategories(selected: List<String>, pendingInput: String): String =
     formatCategories(addCategoryTag(selected, pendingInput))
+
+fun isCategoryLengthValid(selected: List<String>, pendingInput: String): Boolean =
+    finalizeCategories(selected, pendingInput).length <= MAX_CATEGORY_LENGTH
 
 private data class CategoryStats(
     val displayName: String,

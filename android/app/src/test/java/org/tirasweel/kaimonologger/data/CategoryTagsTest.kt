@@ -104,4 +104,53 @@ class CategoryTagsTest {
             suggestCategories(all, selected, input = "存在しない"),
         )
     }
+
+    @Test
+    fun extractAllCategoriesAggregatesFrequencyAcrossCaseDifferences() {
+        val items = listOf(
+            item(1, "Food"),
+            item(2, "food"),
+            item(3, "日用品"),
+        )
+
+        // Food と food が1件に合算されて計2回となり、1回の日用品より先に来る
+        assertEquals(listOf("Food", "日用品"), extractAllCategories(items))
+    }
+
+    @Test
+    fun suggestCategoriesExcludesSelectedAndMatchesCaseInsensitively() {
+        val all = listOf("Food", "FastFood", "Drink")
+        val selected = listOf("food")
+
+        assertEquals(
+            listOf("FastFood"),
+            suggestCategories(all, selected, input = "fast"),
+        )
+        assertEquals(
+            listOf("FastFood", "Drink"),
+            suggestCategories(all, selected, input = ""),
+        )
+    }
+
+    @Test
+    fun addCategoryTagHandlesDuplicatesSeparatorsAndBlankInput() {
+        assertEquals(
+            listOf("日用品", "洗濯", "キッチン"),
+            addCategoryTag(listOf("日用品", "洗濯"), " 洗濯, キッチン　日用品 "),
+        )
+        assertEquals(
+            listOf("日用品"),
+            addCategoryTag(listOf("日用品"), "  , 、 "),
+        )
+    }
+
+    @Test
+    fun isCategoryLengthValidEnforcesMaxLength() {
+        val exact100 = "a".repeat(MAX_CATEGORY_LENGTH)
+        val over101 = "a".repeat(MAX_CATEGORY_LENGTH + 1)
+
+        assertEquals(true, isCategoryLengthValid(emptyList(), exact100))
+        assertEquals(false, isCategoryLengthValid(emptyList(), over101))
+        assertEquals(false, isCategoryLengthValid(listOf("a".repeat(98)), "bb"))
+    }
 }
