@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.MAX_CATEGORY_LENGTH
 import org.tirasweel.kaimonologger.data.SortOption
@@ -230,10 +231,12 @@ fun ConsumableSearchPicker(
     consumables: List<ItemDto>,
     selectedItem: ItemDto?,
     onSelect: (ItemDto?) -> Unit,
+    initialQuery: String = "",
+    onUseQueryAsFreeText: ((String) -> Unit)? = null,
 ) {
     if (consumables.isEmpty()) return
 
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
     val filtered = remember(consumables, query) {
         filterConsumables(consumables, query)
     }
@@ -275,14 +278,37 @@ fun ConsumableSearchPicker(
         modifier = Modifier.fillMaxWidth(),
     )
 
+    val trimmedQuery = query.trim()
+    val freeTextHandler = if (onUseQueryAsFreeText != null && trimmedQuery.isNotEmpty()) {
+        onUseQueryAsFreeText
+    } else {
+        null
+    }
+
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         if (filtered.isEmpty()) {
-            Text(
-                text = "一致する消耗品がありません（下の品目名で自由入力できます）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(10.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = if (freeTextHandler != null) {
+                        "一致する消耗品がありません"
+                    } else {
+                        "一致する消耗品がありません（下の品目名で自由入力できます）"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (freeTextHandler != null) {
+                    SpotItemInputButton(
+                        query = trimmedQuery,
+                        onClick = { freeTextHandler(trimmedQuery) },
+                    )
+                }
+            }
         } else {
             Column(
                 modifier = Modifier
@@ -292,48 +318,82 @@ fun ConsumableSearchPicker(
             ) {
                 filtered.forEachIndexed { index, item ->
                     val isSelected = selectedItem?.id == item.id
-                    val statusLabel = ConsumableStatus.fromApi(item.status).label
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelect(if (isSelected) null else item)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            val sub = buildList {
-                                val categoryLabel = parseCategories(item.category).joinToString("・")
-                                if (categoryLabel.isNotEmpty()) add(categoryLabel)
-                                add(statusLabel)
-                                if (!item.defaultStoreName.isNullOrBlank()) add(item.defaultStoreName)
-                            }.joinToString(" / ")
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "選択済み",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+                    ConsumablePickerRow(
+                        item = item,
+                        isSelected = isSelected,
+                        onClick = {
+                            onSelect(if (isSelected) null else item)
+                        },
+                    )
                     if (index < filtered.lastIndex) {
                         HorizontalDivider()
                     }
                 }
             }
         }
+    }
+
+    if (filtered.isNotEmpty() && freeTextHandler != null) {
+        SpotItemInputButton(
+            query = trimmedQuery,
+            onClick = { freeTextHandler(trimmedQuery) },
+        )
+    }
+}
+
+@Composable
+fun ConsumablePickerRow(
+    item: ItemDto,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val statusLabel = ConsumableStatus.fromApi(item.status).label
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            val sub = buildList {
+                val categoryLabel = parseCategories(item.category).joinToString("・")
+                if (categoryLabel.isNotEmpty()) add(categoryLabel)
+                add(statusLabel)
+                if (!item.defaultStoreName.isNullOrBlank()) add(item.defaultStoreName)
+            }.joinToString(" / ")
+            Text(
+                text = sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "選択済み",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpotItemInputButton(
+    query: String,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick) {
+        Text(
+            text = "「$query」をスポット品目として入力",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
