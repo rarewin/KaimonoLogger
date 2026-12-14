@@ -166,6 +166,74 @@ class ShoppingAddFormTest {
     }
 
     @Test
+    fun canSubmitIsFalseWhileInFromConsumableMode() {
+        val state = AddShoppingItemFormState()
+            .withName("りんご")
+            .withMode(ShoppingAddMode.FromConsumable)
+
+        assertFalse(state.canSubmit)
+        assertTrue(state.withMode(ShoppingAddMode.FreeInput).canSubmit)
+    }
+
+    @Test
+    fun reselectingConsumableUpdatesUnmodifiedDefaultsAndClearsWhenAbsent() {
+        val itemA = consumable(
+            id = 1,
+            name = "洗濯洗剤",
+            defaultStoreName = "ドラッグストアA",
+            storeTags = listOf("ドラッグストア"),
+        )
+        val itemB = consumable(
+            id = 2,
+            name = "食パン",
+            defaultStoreName = "スーパーB",
+            storeTags = listOf("スーパー"),
+        )
+        val itemC = consumable(
+            id = 3,
+            name = "輪ゴム",
+            defaultStoreName = null,
+            storeTags = emptyList(),
+        )
+
+        val selectedA = AddShoppingItemFormState().withSelectedConsumable(itemA)
+        assertEquals("ドラッグストアA", selectedA.storeName)
+        assertEquals(setOf("ドラッグストア"), selectedA.selectedTags)
+
+        val selectedB = selectedA.withSelectedConsumable(itemB)
+        assertEquals("スーパーB", selectedB.storeName)
+        assertEquals(setOf("スーパー"), selectedB.selectedTags)
+
+        val selectedC = selectedB.withSelectedConsumable(itemC)
+        assertEquals("", selectedC.storeName)
+        assertTrue(selectedC.selectedTags.isEmpty())
+    }
+
+    @Test
+    fun reselectingConsumablePreservesManuallyEditedStoreOrTags() {
+        val itemA = consumable(
+            id = 1,
+            name = "洗濯洗剤",
+            defaultStoreName = "ドラッグストアA",
+            storeTags = listOf("ドラッグストア"),
+        )
+        val itemB = consumable(
+            id = 2,
+            name = "食パン",
+            defaultStoreName = "スーパーB",
+            storeTags = listOf("スーパー"),
+        )
+
+        val editedStore = AddShoppingItemFormState()
+            .withSelectedConsumable(itemA)
+            .copy(storeName = "お気に入りの店")
+        val reselected = editedStore.withSelectedConsumable(itemB)
+
+        assertEquals("お気に入りの店", reselected.storeName)
+        assertEquals(setOf("スーパー"), reselected.selectedTags)
+    }
+
+    @Test
     fun buildCheckoutItemRequestsSetsRestockOnlyForConsumables() {
         val linked = ShoppingItemDto(
             id = 1,
@@ -183,13 +251,29 @@ class ShoppingAddFormTest {
             isChecked = true,
             createdAt = "2026-12-01T00:00:00+09:00",
         )
-
-        val requests = buildCheckoutItemRequests(
-            checkedItems = listOf(linked, spot),
-            priceInputs = mapOf(1 to " 218 ", 2 to "abc"),
+        val freeSpot = ShoppingItemDto(
+            id = 3,
+            itemId = null,
+            itemName = null,
+            name = "レジ袋",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val negativeSpot = ShoppingItemDto(
+            id = 4,
+            itemId = null,
+            itemName = null,
+            name = "電池",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
         )
 
-        assertEquals(2, requests.size)
+        val requests = buildCheckoutItemRequests(
+            checkedItems = listOf(linked, spot, freeSpot, negativeSpot),
+            priceInputs = mapOf(1 to " 218 ", 2 to "abc", 3 to "0", 4 to "-100"),
+        )
+
+        assertEquals(4, requests.size)
         assertEquals(1, requests[0].shoppingId)
         assertEquals(218, requests[0].price)
         assertTrue(requests[0].restockItem)
@@ -197,5 +281,13 @@ class ShoppingAddFormTest {
         assertEquals(2, requests[1].shoppingId)
         assertNull(requests[1].price)
         assertFalse(requests[1].restockItem)
+
+        assertEquals(3, requests[2].shoppingId)
+        assertEquals(0, requests[2].price)
+        assertFalse(requests[2].restockItem)
+
+        assertEquals(4, requests[3].shoppingId)
+        assertNull(requests[3].price)
+        assertFalse(requests[3].restockItem)
     }
 }

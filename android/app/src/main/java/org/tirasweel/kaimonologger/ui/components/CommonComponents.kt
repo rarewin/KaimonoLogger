@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.SortOption
 import org.tirasweel.kaimonologger.data.model.ConsumableStatus
@@ -300,41 +301,13 @@ fun ConsumableSearchPicker(
             ) {
                 filtered.forEachIndexed { index, item ->
                     val isSelected = selectedItem?.id == item.id
-                    val statusLabel = ConsumableStatus.fromApi(item.status).label
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelect(if (isSelected) null else item)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            val sub = buildList {
-                                if (item.category.isNotBlank()) add(item.category)
-                                add(statusLabel)
-                                if (!item.defaultStoreName.isNullOrBlank()) add(item.defaultStoreName)
-                            }.joinToString(" / ")
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "選択済み",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+                    ConsumablePickerRow(
+                        item = item,
+                        isSelected = isSelected,
+                        onClick = {
+                            onSelect(if (isSelected) null else item)
+                        },
+                    )
                     if (index < filtered.lastIndex) {
                         HorizontalDivider()
                     }
@@ -352,12 +325,57 @@ fun ConsumableSearchPicker(
 }
 
 @Composable
+fun ConsumablePickerRow(
+    item: ItemDto,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val statusLabel = ConsumableStatus.fromApi(item.status).label
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            val sub = buildList {
+                if (item.category.isNotBlank()) add(item.category)
+                add(statusLabel)
+                if (!item.defaultStoreName.isNullOrBlank()) add(item.defaultStoreName)
+            }.joinToString(" / ")
+            Text(
+                text = sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "選択済み",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SpotItemInputButton(
     query: String,
     onClick: () -> Unit,
 ) {
     TextButton(onClick = onClick) {
-        Text("「$query」をスポット品目として入力")
+        Text(
+            text = "「$query」をスポット品目として入力",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

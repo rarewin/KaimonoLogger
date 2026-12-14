@@ -1,7 +1,6 @@
 package org.tirasweel.kaimonologger.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +56,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tirasweel.kaimonologger.data.ShoppingSortOrder
-import org.tirasweel.kaimonologger.data.model.ConsumableStatus
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
@@ -65,6 +63,7 @@ import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.data.model.StoreTagDto
 import org.tirasweel.kaimonologger.data.sortShoppingItems
 import org.tirasweel.kaimonologger.ui.components.ConfirmDeleteDialog
+import org.tirasweel.kaimonologger.ui.components.ConsumablePickerRow
 import org.tirasweel.kaimonologger.ui.components.ConsumableSearchPicker
 import org.tirasweel.kaimonologger.ui.components.SortDropdownChip
 import org.tirasweel.kaimonologger.ui.components.StatusNoticeBanner
@@ -95,7 +94,7 @@ data class AddShoppingItemFormState(
     val note: String = "",
 ) {
     val canSubmit: Boolean
-        get() = name.isNotBlank() || selectedItem != null
+        get() = mode == ShoppingAddMode.FreeInput && (name.isNotBlank() || selectedItem != null)
 
     val isSpotItem: Boolean
         get() = selectedItem == null
@@ -113,20 +112,24 @@ data class AddShoppingItemFormState(
         if (item == null) {
             return copy(selectedItem = null)
         }
+        val prevDefaultStore = selectedItem?.defaultStoreName.orEmpty()
+        val prevDefaultTags = selectedItem?.storeTags?.toSet().orEmpty()
+        val nextStoreName = if (storeName.isBlank() || (selectedItem != null && storeName == prevDefaultStore)) {
+            item.defaultStoreName.orEmpty()
+        } else {
+            storeName
+        }
+        val nextTags = if (selectedTags.isEmpty() || (selectedItem != null && selectedTags == prevDefaultTags)) {
+            item.storeTags.toSet()
+        } else {
+            selectedTags
+        }
         return copy(
             mode = ShoppingAddMode.FreeInput,
             selectedItem = item,
             name = item.name,
-            storeName = if (storeName.isBlank() && !item.defaultStoreName.isNullOrBlank()) {
-                item.defaultStoreName
-            } else {
-                storeName
-            },
-            selectedTags = if (selectedTags.isEmpty() && item.storeTags.isNotEmpty()) {
-                item.storeTags.toSet()
-            } else {
-                selectedTags
-            },
+            storeName = nextStoreName,
+            selectedTags = nextTags,
         )
     }
 
@@ -168,7 +171,7 @@ fun buildCheckoutItemRequests(
 ): List<ShoppingCheckoutItemRequest> = checkedItems.map { item ->
     ShoppingCheckoutItemRequest(
         shoppingId = item.id,
-        price = priceInputs[item.id]?.trim()?.toIntOrNull(),
+        price = priceInputs[item.id]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
         restockItem = item.itemId != null,
     )
 }
@@ -574,35 +577,11 @@ private fun AddShoppingItemDialog(
                                     .verticalScroll(rememberScrollState()),
                             ) {
                                 suggestions.forEachIndexed { index, item ->
-                                    val statusLabel = ConsumableStatus.fromApi(item.status).label
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                form = form.withSelectedConsumable(item)
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                            val sub = buildList {
-                                                if (item.category.isNotBlank()) add(item.category)
-                                                add(statusLabel)
-                                                if (!item.defaultStoreName.isNullOrBlank()) {
-                                                    add(item.defaultStoreName)
-                                                }
-                                            }.joinToString(" / ")
-                                            Text(
-                                                text = sub,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    ConsumablePickerRow(
+                                        item = item,
+                                        isSelected = false,
+                                        onClick = { form = form.withSelectedConsumable(item) },
+                                    )
                                     if (index < suggestions.lastIndex) {
                                         HorizontalDivider()
                                     }
