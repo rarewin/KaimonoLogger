@@ -282,12 +282,15 @@ def checkout_checked_items(db: Database, data: ShoppingCheckoutRequest) -> list[
             current = get_shopping_item_conn(conn, entry.shopping_id)
             store_id = entry.store_id
             store_name = entry.store_name
-            if store_id is None and (store_name is None or not store_name.strip()):
+            if store_id is None and store_name is None:
                 store_id = (
                     current.target_store_id
                     if current.target_store_id is not None
                     else default_store_id
                 )
+            elif store_id is None and not store_name.strip():
+                store_id = default_store_id
+                store_name = None
 
             purchase = record_purchase_conn(
                 conn,

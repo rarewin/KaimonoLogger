@@ -8,6 +8,8 @@ import org.junit.Test
 import org.tirasweel.kaimonologger.data.model.ItemDetailDto
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.KaimonoJson
+import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutItemRequest
+import org.tirasweel.kaimonologger.data.model.ShoppingCheckoutRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemCreateRequest
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemUpdateRequest
@@ -156,5 +158,31 @@ class ApiModelsTest {
         assertEquals("りんご", dto.name)
         assertEquals("3個", dto.quantity)
         assertEquals(listOf("スーパー"), dto.storeTags)
+    }
+
+    @Test
+    fun serializeCheckoutRequestIncludesExplicitEmptyStringsAndOmitsNulls() {
+        val req = ShoppingCheckoutRequest(
+            purchasedAt = "2026-12-15",
+            defaultStoreName = null,
+            items = listOf(
+                ShoppingCheckoutItemRequest(
+                    shoppingId = 1,
+                    storeName = "",
+                    note = "",
+                    restockItem = true,
+                ),
+                ShoppingCheckoutItemRequest(
+                    shoppingId = 2,
+                    storeName = null,
+                    note = null,
+                    restockItem = false,
+                ),
+            ),
+        )
+
+        val encoded = KaimonoJson.encodeToString(ShoppingCheckoutRequest.serializer(), req)
+        assertTrue(encoded.contains("\"shopping_id\":1,\"store_name\":\"\",\"note\":\"\",\"restock_item\":true"))
+        assertTrue(encoded.contains("\"shopping_id\":2,\"restock_item\":false"))
     }
 }

@@ -1,6 +1,7 @@
 package org.tirasweel.kaimonologger.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -164,16 +168,73 @@ fun suggestConsumablesForInput(
     return filterConsumables(consumables, nameInput).take(maxCount)
 }
 
-/** Builds batch checkout items, setting restockItem only for entries linked to a consumable master item. */
+/** Builds initial per-item store inputs from shopping list items' targetStoreName. */
+fun initialCheckoutStoreInputs(checkedItems: List<ShoppingItemDto>): Map<Int, String> =
+    checkedItems.associate { it.id to it.targetStoreName.orEmpty().trim() }
+
+/** Builds initial per-item note inputs from shopping list items' note. */
+fun initialCheckoutNoteInputs(checkedItems: List<ShoppingItemDto>): Map<Int, String> =
+    checkedItems.associate { it.id to it.note.trim() }
+
+/** Resolves the initial common store name from the active store filter when filtered to a specific store. */
+fun initialCheckoutDefaultStoreName(
+    selectedStoreFilter: StoreFilter,
+    storesById: Map<Int, StoreDto>,
+): String = when (selectedStoreFilter) {
+    is StoreFilter.ByStore -> storesById[selectedStoreFilter.storeId]?.name.orEmpty().trim()
+    StoreFilter.All, is StoreFilter.ByTag -> ""
+}
+
+/** Resolves the effective store name that will be recorded for a checkout item. */
+fun resolveEffectiveCheckoutStoreName(
+    itemStoreInput: String,
+    defaultStoreName: String,
+): String? = itemStoreInput.trim().ifEmpty { defaultStoreName.trim() }.ifEmpty { null }
+
+/**
+ * Builds batch checkout items, setting restockItem only for entries linked to a consumable master item.
+ *
+ * Per-item store/note inputs override shopping list defaults; explicitly clearing an inherited
+ * targetStoreName or note emits the common store name or an empty string so the server does not
+ * silently re-apply the shopping list value.
+ */
 fun buildCheckoutItemRequests(
     checkedItems: List<ShoppingItemDto>,
     priceInputs: Map<Int, String>,
-): List<ShoppingCheckoutItemRequest> = checkedItems.map { item ->
-    ShoppingCheckoutItemRequest(
-        shoppingId = item.id,
-        price = priceInputs[item.id]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
-        restockItem = item.itemId != null,
-    )
+    noteInputs: Map<Int, String> = emptyMap(),
+    storeInputs: Map<Int, String> = emptyMap(),
+    defaultStoreName: String = "",
+): List<ShoppingCheckoutItemRequest> {
+    val cleanedDefaultStore = defaultStoreName.trim().takeIf { it.isNotEmpty() }
+    return checkedItems.map { item ->
+        val resolvedStoreName = if (item.id in storeInputs) {
+            val trimmedStore = storeInputs.getValue(item.id).trim()
+            when {
+                trimmedStore.isNotEmpty() -> trimmedStore
+                !item.targetStoreName.isNullOrBlank() -> cleanedDefaultStore ?: ""
+                else -> null
+            }
+        } else {
+            null
+        }
+        val resolvedNote = if (item.id in noteInputs) {
+            val trimmedNote = noteInputs.getValue(item.id).trim()
+            when {
+                trimmedNote.isNotEmpty() -> trimmedNote
+                item.note.isNotBlank() -> ""
+                else -> null
+            }
+        } else {
+            null
+        }
+        ShoppingCheckoutItemRequest(
+            shoppingId = item.id,
+            price = priceInputs[item.id]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
+            storeName = resolvedStoreName,
+            note = resolvedNote,
+            restockItem = item.itemId != null,
+        )
+    }
 }
 
 @Composable
@@ -339,9 +400,13 @@ fun ShoppingScreen(
     }
 
     if (showCheckoutDialog && checkedItems.isNotEmpty()) {
+        val initialCheckoutStore = remember(selectedStoreFilter, storesById) {
+            initialCheckoutDefaultStoreName(selectedStoreFilter, storesById)
+        }
         CheckoutDialog(
             checkedItems = checkedItems,
             stores = stores,
+            initialDefaultStoreName = initialCheckoutStore,
             onConfirm = { date, storeName, items ->
                 onCheckoutChecked(date, storeName, items)
                 showCheckoutDialog = false
@@ -659,12 +724,24 @@ private fun AddShoppingItemDialog(
 private fun CheckoutDialog(
     checkedItems: List<ShoppingItemDto>,
     stores: List<StoreDto>,
+    initialDefaultStoreName: String,
     onConfirm: (purchasedAt: String, defaultStoreName: String?, items: List<ShoppingCheckoutItemRequest>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var purchasedAt by remember { mutableStateOf(LocalDate.now().toString()) }
-    var defaultStoreName by remember { mutableStateOf("") }
+    var defaultStoreName by remember { mutableStateOf(initialDefaultStoreName) }
     val priceInputs = remember { mutableStateMapOf<Int, String>() }
+    val noteInputs = remember {
+        mutableStateMapOf<Int, String>().apply {
+            putAll(initialCheckoutNoteInputs(checkedItems))
+        }
+    }
+    val storeInputs = remember {
+        mutableStateMapOf<Int, String>().apply {
+            putAll(initialCheckoutStoreInputs(checkedItems))
+        }
+    }
+    var expandedStoreItemId by remember { mutableStateOf<Int?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -686,45 +763,45 @@ private fun CheckoutDialog(
                 StoreSelectorField(
                     value = defaultStoreName,
                     onValueChange = { defaultStoreName = it },
-                    label = "購入店（未設定項目の共通店舗）",
+                    label = "共通の購入店（未設定項目の補完）",
                     stores = stores,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("各品目の価格（円・任意）", style = MaterialTheme.typography.labelMedium)
+                Text("各品目の詳細（価格・購入店・メモ）", style = MaterialTheme.typography.labelMedium)
                 checkedItems.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.name, style = MaterialTheme.typography.bodyMedium)
-                            val subInfo = buildList {
-                                if (!item.targetStoreName.isNullOrBlank()) add(item.targetStoreName)
-                                add(if (item.itemId != null) "消耗品・在庫補充" else "スポット・履歴のみ")
-                            }.joinToString(" ・ ")
-                            Text(
-                                text = subInfo,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(
-                            value = priceInputs[item.id] ?: "",
-                            onValueChange = { priceInputs[item.id] = it },
-                            label = { Text("円") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.width(110.dp),
-                        )
-                    }
+                    CheckoutItemCard(
+                        item = item,
+                        priceInput = priceInputs[item.id].orEmpty(),
+                        onPriceChange = { priceInputs[item.id] = it },
+                        storeInput = storeInputs[item.id].orEmpty(),
+                        onStoreChange = { storeInputs[item.id] = it },
+                        noteInput = noteInputs[item.id].orEmpty(),
+                        onNoteChange = { noteInputs[item.id] = it },
+                        defaultStoreName = defaultStoreName,
+                        stores = stores,
+                        isStoreExpanded = expandedStoreItemId == item.id,
+                        onToggleStoreExpanded = {
+                            expandedStoreItemId = if (expandedStoreItemId == item.id) null else item.id
+                        },
+                        onCollapseStore = {
+                            if (expandedStoreItemId == item.id) {
+                                expandedStoreItemId = null
+                            }
+                        },
+                    )
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    val checkoutItems = buildCheckoutItemRequests(checkedItems, priceInputs)
+                    val checkoutItems = buildCheckoutItemRequests(
+                        checkedItems = checkedItems,
+                        priceInputs = priceInputs,
+                        noteInputs = noteInputs,
+                        storeInputs = storeInputs,
+                        defaultStoreName = defaultStoreName,
+                    )
                     onConfirm(purchasedAt, defaultStoreName.ifBlank { null }, checkoutItems)
                 },
             ) {
@@ -737,4 +814,212 @@ private fun CheckoutDialog(
             }
         },
     )
+}
+
+@Composable
+private fun CheckoutItemCard(
+    item: ShoppingItemDto,
+    priceInput: String,
+    onPriceChange: (String) -> Unit,
+    storeInput: String,
+    onStoreChange: (String) -> Unit,
+    noteInput: String,
+    onNoteChange: (String) -> Unit,
+    defaultStoreName: String,
+    stores: List<StoreDto>,
+    isStoreExpanded: Boolean,
+    onToggleStoreExpanded: () -> Unit,
+    onCollapseStore: () -> Unit,
+) {
+    val trimmedItemStore = storeInput.trim()
+    val trimmedDefaultStore = defaultStoreName.trim()
+    val hasExplicitStore = trimmedItemStore.isNotEmpty()
+    val storeLabel = when {
+        hasExplicitStore -> "購入店: $trimmedItemStore"
+        trimmedDefaultStore.isNotEmpty() -> "購入店: $trimmedDefaultStore（共通）"
+        else -> "購入店: 未設定"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subInfo = buildList {
+                        if (item.quantity.isNotBlank() && item.quantity != "1") add(item.quantity)
+                        add(if (item.itemId != null) "消耗品・在庫補充" else "スポット・履歴のみ")
+                    }.joinToString(" ・ ")
+                    Text(
+                        text = subInfo,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedTextField(
+                    value = priceInput,
+                    onValueChange = onPriceChange,
+                    label = { Text("円") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(100.dp),
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (hasExplicitStore) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                border = BorderStroke(
+                    0.5.dp,
+                    if (hasExplicitStore) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onToggleStoreExpanded)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Store,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (hasExplicitStore) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = storeLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (hasExplicitStore) FontWeight.Medium else FontWeight.Normal,
+                        color = if (hasExplicitStore) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (hasExplicitStore) {
+                        IconButton(
+                            onClick = { onStoreChange("") },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "この品目の購入店をクリア",
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (isStoreExpanded) {
+                            Icons.Default.ExpandLess
+                        } else {
+                            Icons.Default.ExpandMore
+                        },
+                        contentDescription = if (isStoreExpanded) "購入店選択を閉じる" else "購入店を変更",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (isStoreExpanded) {
+                if (stores.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        stores.forEach { store ->
+                            val selected = trimmedItemStore == store.name
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    if (selected) {
+                                        onStoreChange("")
+                                    } else {
+                                        onStoreChange(store.name)
+                                        onCollapseStore()
+                                    }
+                                },
+                                label = { Text(store.name) },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = storeInput,
+                    onValueChange = onStoreChange,
+                    label = { Text("この品目の購入店") },
+                    placeholder = {
+                        Text(
+                            if (trimmedDefaultStore.isNotEmpty()) {
+                                "空欄で共通店舗（$trimmedDefaultStore）"
+                            } else {
+                                "店舗名を入力"
+                            },
+                        )
+                    },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (storeInput.isNotEmpty()) {
+                            IconButton(onClick = { onStoreChange("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "購入店をクリア")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            OutlinedTextField(
+                value = noteInput,
+                onValueChange = onNoteChange,
+                label = { Text("メモ（任意）") },
+                placeholder = { Text("例: 購入した実製品名など") },
+                maxLines = 2,
+                trailingIcon = {
+                    if (noteInput.isNotEmpty()) {
+                        IconButton(onClick = { onNoteChange("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "メモをクリア")
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }

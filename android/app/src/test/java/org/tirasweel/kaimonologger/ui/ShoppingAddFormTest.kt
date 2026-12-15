@@ -7,9 +7,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.tirasweel.kaimonologger.data.model.ItemDto
 import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
+import org.tirasweel.kaimonologger.data.model.StoreDto
+import org.tirasweel.kaimonologger.ui.components.StoreFilter
 import org.tirasweel.kaimonologger.ui.screens.AddShoppingItemFormState
 import org.tirasweel.kaimonologger.ui.screens.ShoppingAddMode
 import org.tirasweel.kaimonologger.ui.screens.buildCheckoutItemRequests
+import org.tirasweel.kaimonologger.ui.screens.initialCheckoutDefaultStoreName
+import org.tirasweel.kaimonologger.ui.screens.initialCheckoutNoteInputs
+import org.tirasweel.kaimonologger.ui.screens.initialCheckoutStoreInputs
+import org.tirasweel.kaimonologger.ui.screens.resolveEffectiveCheckoutStoreName
 import org.tirasweel.kaimonologger.ui.screens.suggestConsumablesForInput
 
 class ShoppingAddFormTest {
@@ -289,5 +295,176 @@ class ShoppingAddFormTest {
         assertEquals(4, requests[3].shoppingId)
         assertNull(requests[3].price)
         assertFalse(requests[3].restockItem)
+    }
+
+    @Test
+    fun initialCheckoutInputsInheritTargetStoreAndNote() {
+        val items = listOf(
+            ShoppingItemDto(
+                id = 1,
+                name = "牛乳",
+                targetStoreName = "  スーパーA  ",
+                note = "  特売品  ",
+                isChecked = true,
+                createdAt = "2026-12-01T00:00:00+09:00",
+            ),
+            ShoppingItemDto(
+                id = 2,
+                name = "りんご",
+                targetStoreName = null,
+                note = "",
+                isChecked = true,
+                createdAt = "2026-12-01T00:00:00+09:00",
+            ),
+        )
+
+        val stores = initialCheckoutStoreInputs(items)
+        val notes = initialCheckoutNoteInputs(items)
+
+        assertEquals(mapOf(1 to "スーパーA", 2 to ""), stores)
+        assertEquals(mapOf(1 to "特売品", 2 to ""), notes)
+    }
+
+    @Test
+    fun initialCheckoutDefaultStoreNameResolvesOnlySpecificStoreFilter() {
+        val storesById = mapOf(
+            10 to StoreDto(
+                id = 10,
+                name = "  マツキヨ  ",
+                createdAt = "2026-12-01T00:00:00+09:00",
+            ),
+        )
+
+        assertEquals("", initialCheckoutDefaultStoreName(StoreFilter.All, storesById))
+        assertEquals("", initialCheckoutDefaultStoreName(StoreFilter.ByTag("ドラッグストア"), storesById))
+        assertEquals("マツキヨ", initialCheckoutDefaultStoreName(StoreFilter.ByStore(10), storesById))
+        assertEquals("", initialCheckoutDefaultStoreName(StoreFilter.ByStore(999), storesById))
+    }
+
+    @Test
+    fun resolveEffectiveCheckoutStoreNamePrefersPerItemOverCommon() {
+        assertEquals("ドラッグストアB", resolveEffectiveCheckoutStoreName(" ドラッグストアB ", "イオン"))
+        assertEquals("イオン", resolveEffectiveCheckoutStoreName("   ", " イオン "))
+        assertNull(resolveEffectiveCheckoutStoreName("", "   "))
+    }
+
+    @Test
+    fun buildCheckoutItemRequestsHandlesPerItemStoresAndCommonFallback() {
+        val noTargetA = ShoppingItemDto(
+            id = 1,
+            name = "りんご",
+            targetStoreName = null,
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val noTargetB = ShoppingItemDto(
+            id = 2,
+            name = "洗剤",
+            targetStoreName = null,
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val withTargetUnchanged = ShoppingItemDto(
+            id = 3,
+            name = "牛乳",
+            targetStoreName = "スーパーA",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val withTargetOverridden = ShoppingItemDto(
+            id = 4,
+            name = "電池",
+            targetStoreName = "スーパーA",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val withTargetCleared = ShoppingItemDto(
+            id = 5,
+            name = "ティッシュ",
+            targetStoreName = "スーパーA",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+
+        val requestsWithCommon = buildCheckoutItemRequests(
+            checkedItems = listOf(
+                noTargetA,
+                noTargetB,
+                withTargetUnchanged,
+                withTargetOverridden,
+                withTargetCleared,
+            ),
+            priceInputs = emptyMap(),
+            storeInputs = mapOf(
+                1 to "",
+                2 to "  ドラッグストアB  ",
+                3 to "スーパーA",
+                4 to "ドンキ",
+                5 to "   ",
+            ),
+            defaultStoreName = " イオン ",
+        )
+
+        assertNull(requestsWithCommon[0].storeName)
+        assertEquals("ドラッグストアB", requestsWithCommon[1].storeName)
+        assertEquals("スーパーA", requestsWithCommon[2].storeName)
+        assertEquals("ドンキ", requestsWithCommon[3].storeName)
+        assertEquals("イオン", requestsWithCommon[4].storeName)
+
+        val clearedWithoutCommon = buildCheckoutItemRequests(
+            checkedItems = listOf(withTargetCleared),
+            priceInputs = emptyMap(),
+            storeInputs = mapOf(5 to ""),
+            defaultStoreName = "",
+        )
+        assertEquals("", clearedWithoutCommon[0].storeName)
+    }
+
+    @Test
+    fun buildCheckoutItemRequestsHandlesPerItemNotesAndExplicitClear() {
+        val noNoteUnchanged = ShoppingItemDto(
+            id = 1,
+            name = "りんご",
+            note = "",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val noNoteEntered = ShoppingItemDto(
+            id = 2,
+            name = "牛乳",
+            note = "",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val withNoteEdited = ShoppingItemDto(
+            id = 3,
+            name = "洗剤",
+            note = "特売なら買う",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+        val withNoteCleared = ShoppingItemDto(
+            id = 4,
+            name = "電池",
+            note = "特売なら買う",
+            isChecked = true,
+            createdAt = "2026-12-01T00:00:00+09:00",
+        )
+
+        val requests = buildCheckoutItemRequests(
+            checkedItems = listOf(noNoteUnchanged, noNoteEntered, withNoteEdited, withNoteCleared),
+            priceInputs = emptyMap(),
+            noteInputs = mapOf(
+                1 to "",
+                2 to "  森永おいしい牛乳  ",
+                3 to "明治おいしい牛乳",
+                4 to "   ",
+            ),
+        )
+
+        assertNull(requests[0].note)
+        assertEquals("森永おいしい牛乳", requests[1].note)
+        assertEquals("明治おいしい牛乳", requests[2].note)
+        assertEquals("", requests[3].note)
     }
 }

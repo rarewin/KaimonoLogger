@@ -171,6 +171,95 @@ def test_shopping_complete_and_batch_checkout(tmp_path: Path) -> None:
         assert cleared["deleted_count"] == 1
 
 
+def test_batch_checkout_per_item_stores_and_notes(tmp_path: Path) -> None:
+    with _make_client(tmp_path) as client:
+        item_a = client.post(
+            "/api/shopping",
+            json={
+                "name": "牛乳",
+                "target_store_name": "スーパーA",
+                "note": "特売品",
+            },
+        ).json()
+        item_b = client.post(
+            "/api/shopping",
+            json={
+                "name": "りんご",
+                "note": "紅玉",
+            },
+        ).json()
+        item_c = client.post(
+            "/api/shopping",
+            json={
+                "name": "洗剤",
+                "target_store_name": "スーパーA",
+                "note": "メモあり",
+            },
+        ).json()
+
+        checkout_res = client.post(
+            "/api/shopping/checkout",
+            json={
+                "purchased_at": "2026-12-15",
+                "default_store_name": "イオン",
+                "items": [
+                    {
+                        "shopping_id": item_a["id"],
+                        "price": 218,
+                        "store_name": "ドラッグストアB",
+                        "note": "明治おいしい牛乳 900ml",
+                    },
+                    {
+                        "shopping_id": item_b["id"],
+                        "price": 398,
+                    },
+                    {
+                        "shopping_id": item_c["id"],
+                        "price": 298,
+                        "store_name": "",
+                        "note": "",
+                    },
+                ],
+            },
+        )
+        assert checkout_res.status_code == 200
+        purchases = checkout_res.json()
+        assert len(purchases) == 3
+
+        assert purchases[0]["item_name"] == "牛乳"
+        assert purchases[0]["store_name"] == "ドラッグストアB"
+        assert purchases[0]["note"] == "明治おいしい牛乳 900ml"
+
+        assert purchases[1]["item_name"] == "りんご"
+        assert purchases[1]["store_name"] == "イオン"
+        assert purchases[1]["note"] == "紅玉"
+
+        assert purchases[2]["item_name"] == "洗剤"
+        assert purchases[2]["store_name"] == "イオン"
+        assert purchases[2]["note"] == ""
+
+        # Clearing target_store_name without default_store_name records no store
+        item_d = client.post(
+            "/api/shopping",
+            json={
+                "name": "食パン",
+                "target_store_name": "スーパーA",
+            },
+        ).json()
+        checkout_no_store = client.post(
+            "/api/shopping/checkout",
+            json={
+                "purchased_at": "2026-12-15",
+                "default_store_name": None,
+                "items": [{"shopping_id": item_d["id"], "store_name": ""}],
+            },
+        )
+        assert checkout_no_store.status_code == 200
+        cleared_purchase = checkout_no_store.json()[0]
+        assert cleared_purchase["store_id"] is None
+        assert cleared_purchase["store_name"] is None
+
+
 def test_consumption_logs_and_item_detail(tmp_path: Path) -> None:
     with _make_client(tmp_path) as client:
         item = client.post(
