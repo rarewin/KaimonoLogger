@@ -10,8 +10,11 @@ import org.tirasweel.kaimonologger.data.model.ShoppingItemDto
 import org.tirasweel.kaimonologger.data.model.StoreDto
 import org.tirasweel.kaimonologger.ui.components.StoreFilter
 import org.tirasweel.kaimonologger.ui.screens.AddShoppingItemFormState
+import org.tirasweel.kaimonologger.ui.screens.CheckoutBatchStoreTarget
 import org.tirasweel.kaimonologger.ui.screens.ShoppingAddMode
+import org.tirasweel.kaimonologger.ui.screens.applyBatchStoreAssignment
 import org.tirasweel.kaimonologger.ui.screens.buildCheckoutItemRequests
+import org.tirasweel.kaimonologger.ui.screens.initialBatchStoreTarget
 import org.tirasweel.kaimonologger.ui.screens.initialCheckoutDefaultStoreName
 import org.tirasweel.kaimonologger.ui.screens.initialCheckoutNoteInputs
 import org.tirasweel.kaimonologger.ui.screens.initialCheckoutStoreInputs
@@ -466,5 +469,65 @@ class ShoppingAddFormTest {
         assertEquals("森永おいしい牛乳", requests[1].note)
         assertEquals("明治おいしい牛乳", requests[2].note)
         assertEquals("", requests[3].note)
+    }
+
+    @Test
+    fun initialBatchStoreTargetPrefersDifferentStoreFromCommon() {
+        val aeon = StoreDto(id = 1, name = "イオン", createdAt = "2026-12-01T00:00:00+09:00")
+        val matsukiyo = StoreDto(id = 2, name = "マツキヨ", createdAt = "2026-12-01T00:00:00+09:00")
+
+        assertEquals(
+            CheckoutBatchStoreTarget.Store("マツキヨ"),
+            initialBatchStoreTarget(listOf(aeon, matsukiyo), "イオン"),
+        )
+        assertEquals(
+            CheckoutBatchStoreTarget.Store("イオン"),
+            initialBatchStoreTarget(listOf(aeon, matsukiyo), ""),
+        )
+        assertEquals(
+            CheckoutBatchStoreTarget.Store("イオン"),
+            initialBatchStoreTarget(listOf(aeon), "イオン"),
+        )
+        assertNull(initialBatchStoreTarget(emptyList(), ""))
+    }
+
+    @Test
+    fun applyBatchStoreAssignmentSetsTogglesAndClears() {
+        val initial = mapOf(1 to "", 2 to "イオン", 3 to "マツキヨ")
+
+        val assigned = applyBatchStoreAssignment(
+            initial,
+            itemId = 1,
+            target = CheckoutBatchStoreTarget.Store("マツキヨ"),
+        )
+        assertEquals("マツキヨ", assigned[1])
+
+        val overwritten = applyBatchStoreAssignment(
+            assigned,
+            itemId = 2,
+            target = CheckoutBatchStoreTarget.Store("マツキヨ"),
+        )
+        assertEquals("マツキヨ", overwritten[2])
+
+        val toggledOff = applyBatchStoreAssignment(
+            overwritten,
+            itemId = 3,
+            target = CheckoutBatchStoreTarget.Store("マツキヨ"),
+        )
+        assertEquals("", toggledOff[3])
+
+        val clearedToCommon = applyBatchStoreAssignment(
+            overwritten,
+            itemId = 2,
+            target = CheckoutBatchStoreTarget.ClearToCommon,
+        )
+        assertEquals("", clearedToCommon[2])
+
+        val clearedByBlankStore = applyBatchStoreAssignment(
+            overwritten,
+            itemId = 2,
+            target = CheckoutBatchStoreTarget.Store("   "),
+        )
+        assertEquals("", clearedByBlankStore[2])
     }
 }
