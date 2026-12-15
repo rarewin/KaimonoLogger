@@ -289,6 +289,8 @@ def checkout_checked_items(db: Database, data: ShoppingCheckoutRequest) -> list[
                     else default_store_id
                 )
             elif store_id is None and not store_name.strip():
+                # Explicit empty string clears target_store_id
+                # (unlike omitted None or complete_shopping_item)
                 store_id = default_store_id
                 store_name = None
 

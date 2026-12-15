@@ -18,7 +18,8 @@ import org.tirasweel.kaimonologger.ui.screens.initialBatchStoreTarget
 import org.tirasweel.kaimonologger.ui.screens.initialCheckoutDefaultStoreName
 import org.tirasweel.kaimonologger.ui.screens.initialCheckoutNoteInputs
 import org.tirasweel.kaimonologger.ui.screens.initialCheckoutStoreInputs
-import org.tirasweel.kaimonologger.ui.screens.resolveEffectiveCheckoutStoreName
+import org.tirasweel.kaimonologger.ui.screens.resolveBatchStoreTargetOnCustomToggle
+import org.tirasweel.kaimonologger.ui.screens.sanitizePriceInput
 import org.tirasweel.kaimonologger.ui.screens.suggestConsumablesForInput
 
 class ShoppingAddFormTest {
@@ -345,13 +346,6 @@ class ShoppingAddFormTest {
     }
 
     @Test
-    fun resolveEffectiveCheckoutStoreNamePrefersPerItemOverCommon() {
-        assertEquals("ドラッグストアB", resolveEffectiveCheckoutStoreName(" ドラッグストアB ", "イオン"))
-        assertEquals("イオン", resolveEffectiveCheckoutStoreName("   ", " イオン "))
-        assertNull(resolveEffectiveCheckoutStoreName("", "   "))
-    }
-
-    @Test
     fun buildCheckoutItemRequestsHandlesPerItemStoresAndCommonFallback() {
         val noTargetA = ShoppingItemDto(
             id = 1,
@@ -529,5 +523,44 @@ class ShoppingAddFormTest {
             target = CheckoutBatchStoreTarget.Store("   "),
         )
         assertEquals("", clearedByBlankStore[2])
+    }
+
+    @Test
+    fun resolveBatchStoreTargetOnCustomToggleAppliesExistingInputWhenReenabled() {
+        val existing = CheckoutBatchStoreTarget.Store("イオン")
+
+        assertEquals(
+            CheckoutBatchStoreTarget.Store("カインズ"),
+            resolveBatchStoreTargetOnCustomToggle(
+                currentTarget = existing,
+                nextShowCustomStore = true,
+                customStoreInput = "  カインズ  ",
+            ),
+        )
+        assertEquals(
+            existing,
+            resolveBatchStoreTargetOnCustomToggle(
+                currentTarget = existing,
+                nextShowCustomStore = true,
+                customStoreInput = "   ",
+            ),
+        )
+        assertEquals(
+            existing,
+            resolveBatchStoreTargetOnCustomToggle(
+                currentTarget = existing,
+                nextShowCustomStore = false,
+                customStoreInput = "カインズ",
+            ),
+        )
+    }
+
+    @Test
+    fun sanitizePriceInputKeepsOnlyDigits() {
+        assertEquals("1280", sanitizePriceInput("¥1,280円"))
+        assertEquals("298", sanitizePriceInput(" 298 "))
+        assertEquals("100", sanitizePriceInput("-100"))
+        assertEquals("", sanitizePriceInput("abc"))
+        assertEquals("", sanitizePriceInput(""))
     }
 }

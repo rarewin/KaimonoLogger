@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -192,12 +194,6 @@ fun initialCheckoutDefaultStoreName(
     StoreFilter.All, is StoreFilter.ByTag -> ""
 }
 
-/** Resolves the effective store name that will be recorded for a checkout item. */
-fun resolveEffectiveCheckoutStoreName(
-    itemStoreInput: String,
-    defaultStoreName: String,
-): String? = itemStoreInput.trim().ifEmpty { defaultStoreName.trim() }.ifEmpty { null }
-
 sealed interface CheckoutBatchStoreTarget {
     /** Clears per-item store so the item falls back to the common store (or unset). */
     data object ClearToCommon : CheckoutBatchStoreTarget
@@ -235,6 +231,21 @@ fun applyBatchStoreAssignment(
     }
     return currentStoreInputs + (itemId to next)
 }
+
+/** Resolves the batch store target when toggling the custom store input field. */
+fun resolveBatchStoreTargetOnCustomToggle(
+    currentTarget: CheckoutBatchStoreTarget?,
+    nextShowCustomStore: Boolean,
+    customStoreInput: String,
+): CheckoutBatchStoreTarget? =
+    if (nextShowCustomStore && customStoreInput.isNotBlank()) {
+        CheckoutBatchStoreTarget.Store(customStoreInput.trim())
+    } else {
+        currentTarget
+    }
+
+/** Keeps only ASCII digits for compact numeric price input. */
+fun sanitizePriceInput(raw: String): String = raw.filter { it in '0'..'9' }
 
 /**
  * Builds batch checkout items, setting restockItem only for entries linked to a consumable master item.
@@ -955,12 +966,16 @@ private fun CheckoutDialog(
                         customStoreInput = customBatchStoreInput,
                         onSelectTarget = { target ->
                             batchTarget = target
-                            if (target == CheckoutBatchStoreTarget.ClearToCommon) {
-                                showCustomBatchStore = false
-                            }
+                            showCustomBatchStore = false
                         },
                         onToggleCustomStore = {
-                            showCustomBatchStore = !showCustomBatchStore
+                            val nextShow = !showCustomBatchStore
+                            showCustomBatchStore = nextShow
+                            batchTarget = resolveBatchStoreTargetOnCustomToggle(
+                                currentTarget = batchTarget,
+                                nextShowCustomStore = nextShow,
+                                customStoreInput = customBatchStoreInput,
+                            )
                         },
                         onCustomStoreInputChange = { input ->
                             customBatchStoreInput = input
@@ -1147,7 +1162,7 @@ private fun CompactPriceField(
                 }
                 BasicTextField(
                     value = value,
-                    onValueChange = onValueChange,
+                    onValueChange = { onValueChange(sanitizePriceInput(it)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1290,8 +1305,8 @@ private fun CheckoutItemCard(
                         modifier = Modifier
                             .widthIn(max = 148.dp)
                             .clickable {
-                                if (onBatchTap != null) {
-                                    onBatchTap()
+                                if (batchAssignMode) {
+                                    onBatchTap?.invoke()
                                 } else {
                                     storeMenuExpanded = true
                                 }
@@ -1433,29 +1448,43 @@ private fun CheckoutItemCard(
             }
 
             if (isCustomStoreExpanded) {
-                OutlinedTextField(
-                    value = storeInput,
-                    onValueChange = onStoreChange,
-                    label = { Text("この品目の購入店") },
-                    placeholder = {
-                        Text(
-                            if (trimmedDefaultStore.isNotEmpty()) {
-                                "空欄で共通店舗（$trimmedDefaultStore）"
-                            } else {
-                                "店舗名を入力"
-                            },
-                        )
-                    },
-                    singleLine = true,
-                    trailingIcon = {
-                        if (storeInput.isNotEmpty()) {
-                            IconButton(onClick = { onStoreChange("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = "購入店をクリア")
-                            }
-                        }
-                    },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OutlinedTextField(
+                        value = storeInput,
+                        onValueChange = onStoreChange,
+                        label = { Text("この品目の購入店") },
+                        placeholder = {
+                            Text(
+                                if (trimmedDefaultStore.isNotEmpty()) {
+                                    "空欄で共通店舗（$trimmedDefaultStore）"
+                                } else {
+                                    "店舗名を入力"
+                                },
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onCloseCustomStore() }),
+                        trailingIcon = {
+                            if (storeInput.isNotEmpty()) {
+                                IconButton(onClick = { onStoreChange("") }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "購入店をクリア")
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onCloseCustomStore,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("完了")
+                    }
+                }
             }
 
             if (isMemoExpanded) {
