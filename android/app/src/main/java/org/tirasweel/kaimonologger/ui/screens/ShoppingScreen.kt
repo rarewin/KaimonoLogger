@@ -1,6 +1,7 @@
 package org.tirasweel.kaimonologger.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,19 +16,28 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -50,8 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,16 +177,120 @@ fun suggestConsumablesForInput(
     return filterConsumables(consumables, nameInput).take(maxCount)
 }
 
-/** Builds batch checkout items, setting restockItem only for entries linked to a consumable master item. */
+/** Builds initial per-item store inputs from shopping list items' targetStoreName. */
+fun initialCheckoutStoreInputs(checkedItems: List<ShoppingItemDto>): Map<Int, String> =
+    checkedItems.associate { it.id to it.targetStoreName.orEmpty().trim() }
+
+/** Builds initial per-item note inputs from shopping list items' note. */
+fun initialCheckoutNoteInputs(checkedItems: List<ShoppingItemDto>): Map<Int, String> =
+    checkedItems.associate { it.id to it.note.trim() }
+
+/** Resolves the initial common store name from the active store filter when filtered to a specific store. */
+fun initialCheckoutDefaultStoreName(
+    selectedStoreFilter: StoreFilter,
+    storesById: Map<Int, StoreDto>,
+): String = when (selectedStoreFilter) {
+    is StoreFilter.ByStore -> storesById[selectedStoreFilter.storeId]?.name.orEmpty().trim()
+    StoreFilter.All, is StoreFilter.ByTag -> ""
+}
+
+sealed interface CheckoutBatchStoreTarget {
+    /** Clears per-item store so the item falls back to the common store (or unset). */
+    data object ClearToCommon : CheckoutBatchStoreTarget
+
+    /** Assigns a specific store name to tapped items. */
+    data class Store(val name: String) : CheckoutBatchStoreTarget
+}
+
+/** Picks an initial batch-assign store target, preferring a store different from the common store. */
+fun initialBatchStoreTarget(
+    stores: List<StoreDto>,
+    defaultStoreName: String,
+): CheckoutBatchStoreTarget? {
+    val trimmedDefault = defaultStoreName.trim()
+    val preferred = stores.firstOrNull { it.name != trimmedDefault } ?: stores.firstOrNull()
+    return preferred?.let { CheckoutBatchStoreTarget.Store(it.name) }
+}
+
+/**
+ * Applies a batch store assignment to a single item in [currentStoreInputs].
+ * Tapping an item that already has [target] toggles it back to empty (common store).
+ */
+fun applyBatchStoreAssignment(
+    currentStoreInputs: Map<Int, String>,
+    itemId: Int,
+    target: CheckoutBatchStoreTarget,
+): Map<Int, String> {
+    val current = currentStoreInputs[itemId].orEmpty().trim()
+    val next = when (target) {
+        CheckoutBatchStoreTarget.ClearToCommon -> ""
+        is CheckoutBatchStoreTarget.Store -> {
+            val targetName = target.name.trim()
+            if (targetName.isEmpty() || current == targetName) "" else targetName
+        }
+    }
+    return currentStoreInputs + (itemId to next)
+}
+
+/** Resolves the batch store target when toggling the custom store input field. */
+fun resolveBatchStoreTargetOnCustomToggle(
+    currentTarget: CheckoutBatchStoreTarget?,
+    nextShowCustomStore: Boolean,
+    customStoreInput: String,
+): CheckoutBatchStoreTarget? =
+    if (nextShowCustomStore && customStoreInput.isNotBlank()) {
+        CheckoutBatchStoreTarget.Store(customStoreInput.trim())
+    } else {
+        currentTarget
+    }
+
+/** Keeps only ASCII digits for compact numeric price input. */
+fun sanitizePriceInput(raw: String): String = raw.filter { it in '0'..'9' }
+
+/**
+ * Builds batch checkout items, setting restockItem only for entries linked to a consumable master item.
+ *
+ * Per-item store/note inputs override shopping list defaults; explicitly clearing an inherited
+ * targetStoreName or note emits the common store name or an empty string so the server does not
+ * silently re-apply the shopping list value.
+ */
 fun buildCheckoutItemRequests(
     checkedItems: List<ShoppingItemDto>,
     priceInputs: Map<Int, String>,
-): List<ShoppingCheckoutItemRequest> = checkedItems.map { item ->
-    ShoppingCheckoutItemRequest(
-        shoppingId = item.id,
-        price = priceInputs[item.id]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
-        restockItem = item.itemId != null,
-    )
+    noteInputs: Map<Int, String> = emptyMap(),
+    storeInputs: Map<Int, String> = emptyMap(),
+    defaultStoreName: String = "",
+): List<ShoppingCheckoutItemRequest> {
+    val cleanedDefaultStore = defaultStoreName.trim().takeIf { it.isNotEmpty() }
+    return checkedItems.map { item ->
+        val resolvedStoreName = if (item.id in storeInputs) {
+            val trimmedStore = storeInputs.getValue(item.id).trim()
+            when {
+                trimmedStore.isNotEmpty() -> trimmedStore
+                !item.targetStoreName.isNullOrBlank() -> cleanedDefaultStore ?: ""
+                else -> null
+            }
+        } else {
+            null
+        }
+        val resolvedNote = if (item.id in noteInputs) {
+            val trimmedNote = noteInputs.getValue(item.id).trim()
+            when {
+                trimmedNote.isNotEmpty() -> trimmedNote
+                item.note.isNotBlank() -> ""
+                else -> null
+            }
+        } else {
+            null
+        }
+        ShoppingCheckoutItemRequest(
+            shoppingId = item.id,
+            price = priceInputs[item.id]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
+            storeName = resolvedStoreName,
+            note = resolvedNote,
+            restockItem = item.itemId != null,
+        )
+    }
 }
 
 @Composable
@@ -339,9 +456,13 @@ fun ShoppingScreen(
     }
 
     if (showCheckoutDialog && checkedItems.isNotEmpty()) {
+        val initialCheckoutStore = remember(selectedStoreFilter, storesById) {
+            initialCheckoutDefaultStoreName(selectedStoreFilter, storesById)
+        }
         CheckoutDialog(
             checkedItems = checkedItems,
             stores = stores,
+            initialDefaultStoreName = initialCheckoutStore,
             onConfirm = { date, storeName, items ->
                 onCheckoutChecked(date, storeName, items)
                 showCheckoutDialog = false
@@ -659,12 +780,36 @@ private fun AddShoppingItemDialog(
 private fun CheckoutDialog(
     checkedItems: List<ShoppingItemDto>,
     stores: List<StoreDto>,
+    initialDefaultStoreName: String,
     onConfirm: (purchasedAt: String, defaultStoreName: String?, items: List<ShoppingCheckoutItemRequest>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var purchasedAt by remember { mutableStateOf(LocalDate.now().toString()) }
-    var defaultStoreName by remember { mutableStateOf("") }
+    var showDateEditor by remember { mutableStateOf(false) }
+    var defaultStoreName by remember { mutableStateOf(initialDefaultStoreName) }
+    var showCustomDefaultStore by remember {
+        mutableStateOf(
+            stores.isEmpty() ||
+                (initialDefaultStoreName.isNotBlank() && stores.none { it.name == initialDefaultStoreName }),
+        )
+    }
     val priceInputs = remember { mutableStateMapOf<Int, String>() }
+    val noteInputs = remember {
+        mutableStateMapOf<Int, String>().apply {
+            putAll(initialCheckoutNoteInputs(checkedItems))
+        }
+    }
+    val storeInputs = remember {
+        mutableStateMapOf<Int, String>().apply {
+            putAll(initialCheckoutStoreInputs(checkedItems))
+        }
+    }
+    var expandedMemoItemId by remember { mutableStateOf<Int?>(null) }
+    var customStoreItemId by remember { mutableStateOf<Int?>(null) }
+    var batchAssignEnabled by remember { mutableStateOf(false) }
+    var batchTarget by remember { mutableStateOf<CheckoutBatchStoreTarget?>(null) }
+    var showCustomBatchStore by remember { mutableStateOf(false) }
+    var customBatchStoreInput by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -674,57 +819,221 @@ private fun CheckoutDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                OutlinedTextField(
-                    value = purchasedAt,
-                    onValueChange = { purchasedAt = it },
-                    label = { Text("購入日 (YYYY-MM-DD)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                StoreSelectorField(
-                    value = defaultStoreName,
-                    onValueChange = { defaultStoreName = it },
-                    label = "購入店（未設定項目の共通店舗）",
-                    stores = stores,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("各品目の価格（円・任意）", style = MaterialTheme.typography.labelMedium)
-                checkedItems.forEach { item ->
-                    Row(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDateEditor = !showDateEditor }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "購入日: ${purchasedAt.ifBlank { "未設定" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = if (showDateEditor) "閉じる" else "変更",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (showDateEditor) {
+                    OutlinedTextField(
+                        value = purchasedAt,
+                        onValueChange = { purchasedAt = it },
+                        label = { Text("購入日 (YYYY-MM-DD)") },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.name, style = MaterialTheme.typography.bodyMedium)
-                            val subInfo = buildList {
-                                if (!item.targetStoreName.isNullOrBlank()) add(item.targetStoreName)
-                                add(if (item.itemId != null) "消耗品・在庫補充" else "スポット・履歴のみ")
-                            }.joinToString(" ・ ")
-                            Text(
-                                text = subInfo,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(
-                            value = priceInputs[item.id] ?: "",
-                            onValueChange = { priceInputs[item.id] = it },
-                            label = { Text("円") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.width(110.dp),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "共通の購入店（未設定項目の補完）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (stores.isNotEmpty()) {
+                        Text(
+                            text = if (showCustomDefaultStore) "閉じる" else "手入力",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clickable { showCustomDefaultStore = !showCustomDefaultStore }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
                         )
                     }
+                }
+                if (stores.isNotEmpty()) {
+                    val trimmedDefault = defaultStoreName.trim()
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        stores.forEach { store ->
+                            val selected = trimmedDefault == store.name
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    defaultStoreName = if (selected) "" else store.name
+                                    if (!selected) {
+                                        showCustomDefaultStore = false
+                                    }
+                                },
+                                label = { Text(store.name) },
+                            )
+                        }
+                        if (trimmedDefault.isNotEmpty() && stores.none { it.name == trimmedDefault }) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { defaultStoreName = "" },
+                                label = { Text(trimmedDefault) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "共通店舗をクリア",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                if (showCustomDefaultStore || stores.isEmpty()) {
+                    OutlinedTextField(
+                        value = defaultStoreName,
+                        onValueChange = { defaultStoreName = it },
+                        label = { Text("共通店舗名") },
+                        singleLine = true,
+                        trailingIcon = {
+                            if (defaultStoreName.isNotEmpty()) {
+                                IconButton(onClick = { defaultStoreName = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "共通店舗をクリア")
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "品目 (${checkedItems.size}件)",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    if (checkedItems.size >= 2) {
+                        FilterChip(
+                            selected = batchAssignEnabled,
+                            onClick = {
+                                val nextEnabled = !batchAssignEnabled
+                                batchAssignEnabled = nextEnabled
+                                if (nextEnabled) {
+                                    expandedMemoItemId = null
+                                    customStoreItemId = null
+                                    if (batchTarget == null) {
+                                        batchTarget = initialBatchStoreTarget(stores, defaultStoreName)
+                                    }
+                                    if (stores.isEmpty()) {
+                                        showCustomBatchStore = true
+                                    }
+                                } else {
+                                    showCustomBatchStore = false
+                                }
+                            },
+                            label = { Text("まとめて店舗割当") },
+                        )
+                    }
+                }
+
+                if (batchAssignEnabled) {
+                    CheckoutBatchStoreBar(
+                        stores = stores,
+                        batchTarget = batchTarget,
+                        showCustomStore = showCustomBatchStore,
+                        customStoreInput = customBatchStoreInput,
+                        onSelectTarget = { target ->
+                            batchTarget = target
+                            showCustomBatchStore = false
+                        },
+                        onToggleCustomStore = {
+                            val nextShow = !showCustomBatchStore
+                            showCustomBatchStore = nextShow
+                            batchTarget = resolveBatchStoreTargetOnCustomToggle(
+                                currentTarget = batchTarget,
+                                nextShowCustomStore = nextShow,
+                                customStoreInput = customBatchStoreInput,
+                            )
+                        },
+                        onCustomStoreInputChange = { input ->
+                            customBatchStoreInput = input
+                            batchTarget = input.trim().takeIf { it.isNotEmpty() }?.let {
+                                CheckoutBatchStoreTarget.Store(it)
+                            }
+                        },
+                    )
+                }
+
+                checkedItems.forEach { item ->
+                    val currentStoreInput = storeInputs[item.id].orEmpty()
+                    val activeBatchTarget = if (batchAssignEnabled) batchTarget else null
+                    val isBatchHighlighted = activeBatchTarget is CheckoutBatchStoreTarget.Store &&
+                        currentStoreInput.trim() == activeBatchTarget.name
+                    CheckoutItemCard(
+                        item = item,
+                        priceInput = priceInputs[item.id].orEmpty(),
+                        onPriceChange = { priceInputs[item.id] = it },
+                        storeInput = currentStoreInput,
+                        onStoreChange = { storeInputs[item.id] = it },
+                        noteInput = noteInputs[item.id].orEmpty(),
+                        onNoteChange = { noteInputs[item.id] = it },
+                        defaultStoreName = defaultStoreName,
+                        stores = stores,
+                        isMemoExpanded = expandedMemoItemId == item.id,
+                        onToggleMemoExpanded = {
+                            expandedMemoItemId = if (expandedMemoItemId == item.id) null else item.id
+                        },
+                        isCustomStoreExpanded = customStoreItemId == item.id,
+                        onOpenCustomStore = { customStoreItemId = item.id },
+                        onCloseCustomStore = {
+                            if (customStoreItemId == item.id) {
+                                customStoreItemId = null
+                            }
+                        },
+                        batchAssignMode = batchAssignEnabled,
+                        isBatchHighlighted = isBatchHighlighted,
+                        onBatchTap = activeBatchTarget?.let { target ->
+                            {
+                                val updated = applyBatchStoreAssignment(storeInputs, item.id, target)
+                                storeInputs[item.id] = updated[item.id].orEmpty()
+                            }
+                        },
+                    )
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    val checkoutItems = buildCheckoutItemRequests(checkedItems, priceInputs)
+                    val checkoutItems = buildCheckoutItemRequests(
+                        checkedItems = checkedItems,
+                        priceInputs = priceInputs,
+                        noteInputs = noteInputs,
+                        storeInputs = storeInputs,
+                        defaultStoreName = defaultStoreName,
+                    )
                     onConfirm(purchasedAt, defaultStoreName.ifBlank { null }, checkoutItems)
                 },
             ) {
@@ -737,4 +1046,464 @@ private fun CheckoutDialog(
             }
         },
     )
+}
+
+@Composable
+private fun CheckoutBatchStoreBar(
+    stores: List<StoreDto>,
+    batchTarget: CheckoutBatchStoreTarget?,
+    showCustomStore: Boolean,
+    customStoreInput: String,
+    onSelectTarget: (CheckoutBatchStoreTarget) -> Unit,
+    onToggleCustomStore: () -> Unit,
+    onCustomStoreInputChange: (String) -> Unit,
+) {
+    val instructionText = when (batchTarget) {
+        CheckoutBatchStoreTarget.ClearToCommon -> "下の品目をタップして共通店舗へ戻します"
+        is CheckoutBatchStoreTarget.Store -> "「${batchTarget.name}」を割当中 — 下の品目をタップ（再タップで解除）"
+        null -> "割当先の店舗を選んでから下の品目をタップ"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = instructionText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterChip(
+                    selected = batchTarget == CheckoutBatchStoreTarget.ClearToCommon,
+                    onClick = { onSelectTarget(CheckoutBatchStoreTarget.ClearToCommon) },
+                    label = { Text("共通に戻す") },
+                )
+                stores.forEach { store ->
+                    val selected = (batchTarget as? CheckoutBatchStoreTarget.Store)?.name == store.name
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectTarget(CheckoutBatchStoreTarget.Store(store.name)) },
+                        label = { Text(store.name) },
+                    )
+                }
+                FilterChip(
+                    selected = showCustomStore,
+                    onClick = onToggleCustomStore,
+                    label = { Text("+ 新規") },
+                )
+            }
+            if (showCustomStore) {
+                OutlinedTextField(
+                    value = customStoreInput,
+                    onValueChange = onCustomStoreInputChange,
+                    label = { Text("割当てる店舗名") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (customStoreInput.isNotEmpty()) {
+                            IconButton(onClick = { onCustomStoreInputChange("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "割当店舗をクリア")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactPriceField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(36.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "¥",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = "金額",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = { onValueChange(sanitizePriceInput(it)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.End,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckoutItemCard(
+    item: ShoppingItemDto,
+    priceInput: String,
+    onPriceChange: (String) -> Unit,
+    storeInput: String,
+    onStoreChange: (String) -> Unit,
+    noteInput: String,
+    onNoteChange: (String) -> Unit,
+    defaultStoreName: String,
+    stores: List<StoreDto>,
+    isMemoExpanded: Boolean,
+    onToggleMemoExpanded: () -> Unit,
+    isCustomStoreExpanded: Boolean,
+    onOpenCustomStore: () -> Unit,
+    onCloseCustomStore: () -> Unit,
+    batchAssignMode: Boolean,
+    isBatchHighlighted: Boolean,
+    onBatchTap: (() -> Unit)?,
+) {
+    val trimmedItemStore = storeInput.trim()
+    val trimmedDefaultStore = defaultStoreName.trim()
+    val trimmedNote = noteInput.trim()
+    val hasExplicitStore = trimmedItemStore.isNotEmpty()
+    val hasMemo = trimmedNote.isNotEmpty()
+    var storeMenuExpanded by remember { mutableStateOf(false) }
+
+    val storePillLabel = when {
+        hasExplicitStore -> trimmedItemStore
+        trimmedDefaultStore.isNotEmpty() -> "$trimmedDefaultStore (共通)"
+        else -> "店舗未設定"
+    }
+
+    val cardModifier = if (onBatchTap != null) {
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onBatchTap)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+
+    Surface(
+        modifier = cardModifier,
+        shape = RoundedCornerShape(8.dp),
+        color = if (isBatchHighlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            if (isBatchHighlighted) 1.dp else 0.5.dp,
+            if (isBatchHighlighted) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.quantity.isNotBlank() && item.quantity != "1") {
+                        Text(
+                            text = "×${item.quantity}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (item.itemId == null) {
+                        Text(
+                            text = "スポット",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                CompactPriceField(
+                    value = priceInput,
+                    onValueChange = onPriceChange,
+                    modifier = Modifier.width(88.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (hasExplicitStore) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (hasExplicitStore) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        ),
+                        modifier = Modifier
+                            .widthIn(max = 148.dp)
+                            .clickable {
+                                if (batchAssignMode) {
+                                    onBatchTap?.invoke()
+                                } else {
+                                    storeMenuExpanded = true
+                                }
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Store,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = if (hasExplicitStore) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = storePillLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (hasExplicitStore) FontWeight.Medium else FontWeight.Normal,
+                                color = if (hasExplicitStore) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (!batchAssignMode) {
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "購入店を変更",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = storeMenuExpanded,
+                        onDismissRequest = { storeMenuExpanded = false },
+                    ) {
+                        if (hasExplicitStore) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (trimmedDefaultStore.isNotEmpty()) {
+                                            "共通店舗を使う ($trimmedDefaultStore)"
+                                        } else {
+                                            "店舗を未設定にする"
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    onStoreChange("")
+                                    onCloseCustomStore()
+                                    storeMenuExpanded = false
+                                },
+                            )
+                        }
+                        stores.forEach { store ->
+                            DropdownMenuItem(
+                                text = { Text(store.name) },
+                                trailingIcon = if (trimmedItemStore == store.name) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "選択中",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    onStoreChange(store.name)
+                                    onCloseCustomStore()
+                                    storeMenuExpanded = false
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("別の店舗名を入力...") },
+                            onClick = {
+                                storeMenuExpanded = false
+                                onOpenCustomStore()
+                            },
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (hasMemo || isMemoExpanded) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onToggleMemoExpanded),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = if (hasMemo || isMemoExpanded) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (hasMemo) trimmedNote else "メモ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasMemo) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            if (isCustomStoreExpanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OutlinedTextField(
+                        value = storeInput,
+                        onValueChange = onStoreChange,
+                        label = { Text("この品目の購入店") },
+                        placeholder = {
+                            Text(
+                                if (trimmedDefaultStore.isNotEmpty()) {
+                                    "空欄で共通店舗（$trimmedDefaultStore）"
+                                } else {
+                                    "店舗名を入力"
+                                },
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onCloseCustomStore() }),
+                        trailingIcon = {
+                            if (storeInput.isNotEmpty()) {
+                                IconButton(onClick = { onStoreChange("") }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "購入店をクリア")
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onCloseCustomStore,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("完了")
+                    }
+                }
+            }
+
+            if (isMemoExpanded) {
+                OutlinedTextField(
+                    value = noteInput,
+                    onValueChange = onNoteChange,
+                    label = { Text("メモ（実製品名など）") },
+                    placeholder = { Text("例: 明治おいしい牛乳") },
+                    maxLines = 2,
+                    trailingIcon = {
+                        if (noteInput.isNotEmpty()) {
+                            IconButton(onClick = { onNoteChange("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "メモをクリア")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }
