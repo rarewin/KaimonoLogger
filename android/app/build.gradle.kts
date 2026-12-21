@@ -10,6 +10,21 @@ val releaseKeystorePath: String? =
 
 val releaseKeystoreFile = releaseKeystorePath?.let { file(it) }?.takeIf { it.exists() }
 
+val gitSha: String = runCatching {
+    val execOutput = providers.exec {
+        commandLine("git", "rev-parse", "--short", "HEAD")
+        workingDir(rootProject.projectDir)
+        isIgnoreExitValue = true
+    }
+    if (execOutput.result.get().exitValue == 0) {
+        execOutput.standardOutput.asText.get().trim()
+            .takeIf { it.matches(Regex("[0-9a-fA-F]+")) }
+            ?: ""
+    } else {
+        ""
+    }
+}.getOrDefault("")
+
 android {
     namespace = "org.tirasweel.kaimonologger"
     compileSdk = 36
@@ -20,6 +35,7 @@ android {
         targetSdk = 35
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -58,6 +74,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
