@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
@@ -51,7 +52,7 @@ data class AppVersionInfo(
     val applicationId: String,
 ) {
     companion object {
-        fun fromBuildConfig(): AppVersionInfo = AppVersionInfo(
+        val Current: AppVersionInfo = AppVersionInfo(
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
             buildType = BuildConfig.BUILD_TYPE,
@@ -89,7 +90,7 @@ fun SettingsScreen(
     onSelectFontSizePreset: (FontSizePreset) -> Unit,
     onTestConnection: (String, String) -> Unit,
     onSave: (String, String) -> Unit,
-    appVersionInfo: AppVersionInfo = AppVersionInfo.fromBuildConfig(),
+    appVersionInfo: AppVersionInfo = AppVersionInfo.Current,
 ) {
     var urlInput by remember { mutableStateOf(serverUrl) }
     var tokenInput by remember { mutableStateOf(apiToken) }
@@ -252,27 +253,29 @@ fun SettingsScreen(
         )
         val appInfoRows = remember(appVersionInfo) { buildAppInfoRows(appVersionInfo) }
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                appInfoRows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = row.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = row.value,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1f),
-                        )
+            SelectionContainer {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    appInfoRows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = row.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = row.value,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
