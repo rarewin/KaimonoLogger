@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
@@ -37,9 +38,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.tirasweel.kaimonologger.BuildConfig
 import org.tirasweel.kaimonologger.data.ConnectionTestResult
 import org.tirasweel.kaimonologger.data.FontSizePreset
+
+data class AppVersionInfo(
+    val versionName: String,
+    val versionCode: Int,
+    val buildType: String,
+    val gitSha: String,
+    val applicationId: String,
+) {
+    companion object {
+        val Current: AppVersionInfo = AppVersionInfo(
+            versionName = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            buildType = BuildConfig.BUILD_TYPE,
+            gitSha = BuildConfig.GIT_SHA,
+            applicationId = BuildConfig.APPLICATION_ID,
+        )
+    }
+}
+
+data class AppInfoRow(
+    val label: String,
+    val value: String,
+)
+
+fun formatAppVersion(versionName: String, versionCode: Int): String =
+    "$versionName ($versionCode)"
+
+fun buildAppInfoRows(info: AppVersionInfo): List<AppInfoRow> = buildList {
+    add(AppInfoRow("バージョン", formatAppVersion(info.versionName, info.versionCode)))
+    add(AppInfoRow("ビルド種別", info.buildType))
+    val trimmedSha = info.gitSha.trim()
+    if (trimmedSha.isNotEmpty()) {
+        add(AppInfoRow("コミットハッシュ", trimmedSha))
+    }
+    add(AppInfoRow("アプリID", info.applicationId))
+}
 
 @Composable
 fun SettingsScreen(
@@ -51,6 +90,7 @@ fun SettingsScreen(
     onSelectFontSizePreset: (FontSizePreset) -> Unit,
     onTestConnection: (String, String) -> Unit,
     onSave: (String, String) -> Unit,
+    appVersionInfo: AppVersionInfo = AppVersionInfo.Current,
 ) {
     var urlInput by remember { mutableStateOf(serverUrl) }
     var tokenInput by remember { mutableStateOf(apiToken) }
@@ -203,6 +243,41 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Text(
+            text = "アプリ情報",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        val appInfoRows = remember(appVersionInfo) { buildAppInfoRows(appVersionInfo) }
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            SelectionContainer {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    appInfoRows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = row.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = row.value,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
